@@ -3,8 +3,14 @@ import type { Coordinates } from '../types/geo.types';
 const EARTH_RADIUS_METERS = 6371000;
 
 /**
+ * Radius standar deteksi laporan duplikat di dalam area gedung kampus (10 meter).
+ * Ideal untuk skala koridor/gedung kampus tanpa tertukar dengan gedung sebelah,
+ * namun tetap toleran terhadap akurasi GPS smartphone (±5–8 m).
+ */
+export const DUPLICATE_RADIUS_METERS = 10;
+
+/**
  * Menghitung jarak lurus dua koordinat (meter) menggunakan rumus Haversine.
- * Memenuhi PRD F-11 & Pertemuan 9.
  */
 export function calculateDistance(coord1: Coordinates, coord2: Coordinates): number {
   const toRad = (value: number): number => (value * Math.PI) / 180;
@@ -28,7 +34,7 @@ export const calculateHaversineDistance = calculateDistance;
 
 /**
  * Memformat jarak dalam meter menjadi string yang ramah pengguna.
- * Contoh: 18 -> "18 m", 1250 -> "1.3 km"
+ * Contoh: 8 -> "8 m", 1250 -> "1.3 km"
  */
 export function formatDistance(distanceInMeters: number | null | undefined): string {
   if (distanceInMeters == null || isNaN(distanceInMeters)) {
@@ -41,15 +47,46 @@ export function formatDistance(distanceInMeters: number | null | undefined): str
 }
 
 /**
- * Memeriksa apakah dua koordinat berada dalam radius tertentu (default 25 m untuk deteksi duplikat per PRD F-11).
+ * Memeriksa apakah dua koordinat berada dalam radius tertentu
+ * (default `DUPLICATE_RADIUS_METERS` = 10 m untuk skala gedung kampus).
  */
 export function isWithinRadius(
   coord1: Coordinates,
   coord2: Coordinates,
-  radiusInMeters: number = 25
+  radiusInMeters: number = DUPLICATE_RADIUS_METERS
 ): boolean {
   return calculateDistance(coord1, coord2) <= radiusInMeters;
 }
 
 /** Alias untuk isWithinRadius */
 export const isDuplicateCandidate = isWithinRadius;
+
+/**
+ * Mengecek apakah titik koordinat GPS berada di dalam poligon batas denah kampus
+ * menggunakan algoritma Ray-Casting (memenuhi PRD F-08: validasi area kampus).
+ */
+export function isPointInsidePolygon(
+  point: Coordinates,
+  polygon: Coordinates[]
+): boolean {
+  if (polygon.length < 3) return false;
+
+  let inside = false;
+  const x = point.longitude;
+  const y = point.latitude;
+
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].longitude;
+    const yi = polygon[i].latitude;
+    const xj = polygon[j].longitude;
+    const yj = polygon[j].latitude;
+
+    const intersect =
+      yi > y !== yj > y &&
+      x < ((xj - xi) * (y - yi)) / (yj - yi + Number.EPSILON) + xi;
+
+    if (intersect) inside = !inside;
+  }
+
+  return inside;
+}
