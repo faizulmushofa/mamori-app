@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
+import Animated, { FadeOutDown, SlideInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { createStyles } from '../../styles/incident-summary.style';
@@ -42,7 +43,11 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
     haversineDistance != null && haversineDistance <= DUPLICATE_RADIUS_METERS;
 
   return (
-    <View style={styles.sheet}>
+    <Animated.View
+      entering={SlideInDown.duration(240)}
+      exiting={FadeOutDown.duration(160)}
+      style={styles.sheet}
+    >
       <View style={styles.dragHandle} />
 
       <View style={styles.topRow}>
@@ -74,6 +79,8 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
 
         {onClose && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tutup ringkasan insiden"
             hitSlop={10}
             onPress={onClose}
             style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
@@ -118,6 +125,8 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
       <View style={styles.actionsRow}>
         {onCheckDuplicate && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Uji radius duplikat ${DUPLICATE_RADIUS_METERS} meter`}
             style={({ pressed }) => [
               styles.secondaryBtn,
               pressed && styles.pressed,
@@ -132,6 +141,8 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
 
         {onViewDetails && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Lihat postingan insiden"
             style={({ pressed }) => [
               styles.primaryBtn,
               pressed && styles.pressed,
@@ -142,6 +153,6 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
           </Pressable>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 };

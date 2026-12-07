@@ -1,7 +1,14 @@
 import React, { memo, useState } from 'react';
 import { View, Text, Pressable, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/incident-card.style';
 import {
   CATEGORY_METADATA,
@@ -15,6 +22,7 @@ interface IncidentFeedCardProps {
   incident: IncidentItem;
   distanceMeters: number | null;
   hasUpvoted?: boolean;
+  isHighlighted?: boolean;
   onUpvote: (incidentId: string) => void;
   onOpenMap: (incident: IncidentItem) => void;
   onPressDetails?: (incident: IncidentItem) => void;
@@ -41,15 +49,30 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
   incident,
   distanceMeters,
   hasUpvoted = false,
+  isHighlighted = false,
   onUpvote,
   onOpenMap,
   onPressDetails,
 }) {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { feedMaxWidth, heroMediaMaxHeight, isLandscape } = useResponsiveLayout();
+  const upvoteScale = useSharedValue(1);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
+
+  const upvoteAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: upvoteScale.value }],
+  }));
+
+  const handleUpvotePress = () => {
+    upvoteScale.value = withSequence(
+      withSpring(1.16, { damping: 10, stiffness: 320 }),
+      withSpring(1, { damping: 14, stiffness: 260 })
+    );
+    onUpvote(incident.id);
+  };
 
   const statusMeta = STATUS_METADATA[incident.status];
   const statusPalette = resolveBadgePalette(statusMeta, isDark);
@@ -73,7 +96,17 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
     incident.evacuationBarrier && incident.status !== 'selesai';
 
   return (
-    <View style={styles.postContainer}>
+    <View
+      style={[
+        styles.postContainer,
+        { maxWidth: feedMaxWidth },
+        isHighlighted && {
+          backgroundColor: colors.verifiedLight,
+          borderLeftWidth: 3,
+          borderLeftColor: colors.verified,
+        },
+      ]}
+    >
       {/* 1. Header Penulis ala Instagram */}
       <View style={styles.authorHeader}>
         <View style={styles.authorLeft}>
@@ -134,8 +167,15 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
 
       {/* 2. Foto Bukti Full-Bleed 4:3 ala Instagram */}
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Lihat detail foto laporan ${incident.title}`}
         onPress={() => onPressDetails?.(incident)}
-        style={styles.mediaFrame}
+        style={[
+          styles.mediaFrame,
+          isLandscape
+            ? { height: heroMediaMaxHeight, aspectRatio: undefined }
+            : { maxHeight: heroMediaMaxHeight },
+        ]}
       >
         {incident.photoUrl && !photoFailed ? (
           <Image
@@ -180,30 +220,33 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
       {/* 3. Baris Ikon Aksi ala Instagram */}
       <View style={styles.actionBar}>
         <View style={styles.actionLeftGroup}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Konfirmasi masalah masih ada di lokasi"
-            style={({ pressed }) => [
-              styles.upvoteCapsule,
-              hasUpvoted && styles.upvoteCapsuleActive,
-              pressed && styles.pressedState,
-            ]}
-            onPress={() => onUpvote(incident.id)}
-          >
-            <Ionicons
-              name={hasUpvoted ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
-              size={16}
-              color={hasUpvoted ? colors.textInverse : colors.textMain}
-            />
-            <Text
-              style={[
-                styles.upvoteLabel,
-                hasUpvoted && styles.upvoteLabelActive,
+          <Animated.View style={upvoteAnimatedStyle}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Konfirmasi masalah masih ada di lokasi"
+              accessibilityState={{ selected: hasUpvoted }}
+              style={({ pressed }) => [
+                styles.upvoteCapsule,
+                hasUpvoted && styles.upvoteCapsuleActive,
+                pressed && styles.pressedState,
               ]}
+              onPress={handleUpvotePress}
             >
-              Masih ada
-            </Text>
-          </Pressable>
+              <Ionicons
+                name={hasUpvoted ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
+                size={16}
+                color={hasUpvoted ? colors.textInverse : colors.textMain}
+              />
+              <Text
+                style={[
+                  styles.upvoteLabel,
+                  hasUpvoted && styles.upvoteLabelActive,
+                ]}
+              >
+                Masih ada
+              </Text>
+            </Pressable>
+          </Animated.View>
 
           <Pressable
             accessibilityRole="button"

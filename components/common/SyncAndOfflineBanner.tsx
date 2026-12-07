@@ -1,12 +1,13 @@
 import React from 'react';
 import { View, Text, ActivityIndicator, Pressable } from 'react-native';
+import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { createStyles } from '../../styles/sync-banner.style';
 import { useMamoriStore } from '../../stores/useMamoriStore';
 
 /**
- * Banner Tipis Status Jaringan & Progres Auto-Sync Draf Offline
+ * Banner Tipis Status Jaringan & Progres Auto-Sync Draf Offline (UI-Thread Reanimated)
  */
 export const SyncAndOfflineBanner: React.FC = () => {
   const { colors } = useTheme();
@@ -25,7 +26,11 @@ export const SyncAndOfflineBanner: React.FC = () => {
         : 50;
 
     return (
-      <View style={styles.syncingContainer}>
+      <Animated.View
+        entering={FadeInUp.duration(200)}
+        exiting={FadeOutUp.duration(160)}
+        style={styles.syncingContainer}
+      >
         <View style={styles.row}>
           <ActivityIndicator size="small" color={colors.textOnAccent} />
           <Text style={styles.inverseText} numberOfLines={1}>
@@ -35,13 +40,17 @@ export const SyncAndOfflineBanner: React.FC = () => {
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
         </View>
-      </View>
+      </Animated.View>
     );
   }
 
   if (syncBanner.status === 'completed') {
     return (
-      <View style={styles.completedContainer}>
+      <Animated.View
+        entering={FadeInUp.duration(200)}
+        exiting={FadeOutUp.duration(160)}
+        style={styles.completedContainer}
+      >
         <View style={styles.row}>
           <Ionicons
             name="checkmark-circle"
@@ -52,32 +61,50 @@ export const SyncAndOfflineBanner: React.FC = () => {
             {syncBanner.message}
           </Text>
         </View>
-        <Pressable onPress={dismissSyncBanner} hitSlop={8}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tutup banner sinkronisasi"
+          onPress={dismissSyncBanner}
+          hitSlop={8}
+        >
           <Ionicons name="close" size={15} color={colors.textOnAccent} />
         </Pressable>
-      </View>
+      </Animated.View>
     );
   }
 
   if (syncBanner.status === 'error') {
     return (
-      <View style={styles.errorContainer}>
+      <Animated.View
+        entering={FadeInUp.duration(200)}
+        exiting={FadeOutUp.duration(160)}
+        style={styles.errorContainer}
+      >
         <View style={styles.row}>
           <Ionicons name="alert-circle" size={15} color={colors.textOnAccent} />
           <Text style={styles.inverseText} numberOfLines={1}>
             {syncBanner.message}
           </Text>
         </View>
-        <Pressable onPress={dismissSyncBanner} hitSlop={8}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tutup banner peringatan sinkronisasi"
+          onPress={dismissSyncBanner}
+          hitSlop={8}
+        >
           <Ionicons name="close" size={15} color={colors.textOnAccent} />
         </Pressable>
-      </View>
+      </Animated.View>
     );
   }
 
   if (!isOnline) {
     return (
-      <View style={styles.offlineContainer}>
+      <Animated.View
+        entering={FadeInUp.duration(200)}
+        exiting={FadeOutUp.duration(160)}
+        style={styles.offlineContainer}
+      >
         <View style={styles.row}>
           <Ionicons
             name="cloud-offline-outline"
@@ -91,7 +118,7 @@ export const SyncAndOfflineBanner: React.FC = () => {
               : 'Menampilkan data tersimpan'}
           </Text>
         </View>
-      </View>
+      </Animated.View>
     );
   }
 
