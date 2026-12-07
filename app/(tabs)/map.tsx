@@ -1,24 +1,36 @@
-import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { View, Text, StyleSheet, Alert } from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, typography, radii } from '../../constants/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
 import { MapViewLBS } from '../../components/map/MapViewLBS';
 import { IncidentSummaryCard } from '../../components/map/IncidentSummaryCard';
 import { DuplicateDetectionModal } from '../../components/map/DuplicateDetectionModal';
 import { MOCK_INCIDENTS } from '../../data/mockIncidents';
+import {
+  UMM_CAMPUSES,
+  DEFAULT_CAMPUS,
+  type CampusZone,
+} from '../../data/campusZones';
 import type { IncidentItem } from '../../types/incident';
 import {
+  DUPLICATE_RADIUS_METERS,
   calculateHaversineDistance,
   isDuplicateCandidate,
+  isPointInsidePolygon,
 } from '../../lib/actions/geo.actions';
 
 /**
- * Tab 2: Peta LBS & Radius Insiden Kampus (Pertemuan 9, Sub-CPMK 7 & PRD F-10)
+ * Tab 2: Peta Denah UMM (Kampus 3 Tlogomas, Kampus 2, Kampus 1)
+ * Membatasi pantauan sesuai poligon denah per kampus & radius duplikat 10 meter.
  */
 export default function MapScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { incidentId } = useLocalSearchParams<{ incidentId?: string }>();
+
   const {
     coords,
     permissionGranted,
@@ -27,68 +39,138 @@ export default function MapScreen() {
     refresh,
   } = useLocationTracking();
 
+  const [activeCampus, setActiveCampus] = useState<CampusZone>(DEFAULT_CAMPUS);
+  const [isSimulatedInside, setIsSimulatedInside] = useState<boolean>(false);
   const [incidents, setIncidents] = useState<IncidentItem[]>(MOCK_INCIDENTS);
-  const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
+  const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(
+    () => MOCK_INCIDENTS[0] ?? null
+  );
 
-  // State untuk deteksi duplikat radius 25m
   const [duplicateModalVisible, setDuplicateModalVisible] = useState<boolean>(false);
   const [testedIncident, setTestedIncident] = useState<IncidentItem | null>(null);
 
-  // Kalkulasi jarak instan ke insiden terpilih
+  // Koordinat efektif (GPS asli perangkat vs titik simulasi di dalam kampus UMM)
+  const effectiveCoords = useMemo(() => {
+    if (isSimulatedInside) {
+      return activeCampus.demoAnchor;
+    }
+    if (!coords) return null;
+    return { latitude: coords.latitude, longitude: coords.longitude };
+  }, [coords, isSimulatedInside, activeCampus]);
+
+  // Cek apakah pengguna berada di dalam garis denah kampus aktif
+  const isInsideCampus = useMemo(() => {
+    if (!effectiveCoords) return false;
+    return isPointInsidePolygon(effectiveCoords, activeCampus.boundary);
+  }, [effectiveCoords, activeCampus]);
+
+  // Filter daftar insiden sesuai kampus aktif
+  const campusIncidents = useMemo(
+    () =>
+      incidents.filter(
+        (item) => (item.campusId ?? 'umm-3') === activeCampus.id
+      ),
+    [incidents, activeCampus]
+  );
+
+  useEffect(() => {
+    if (incidentId) {
+      const target = incidents.find((item) => item.id === incidentId);
+      if (target) {
+        const targetCampus =
+          UMM_CAMPUSES.find((c) => c.id === (target.campusId ?? 'umm-3')) ??
+          DEFAULT_CAMPUS;
+        setActiveCampus(targetCampus);
+        setSelectedIncident(target);
+      }
+    }
+  }, [incidentId, incidents]);
+
+  const handleSelectCampus = useCallback(
+    (campus: CampusZone) => {
+      setActiveCampus(campus);
+      const firstInCampus =
+        incidents.find((item) => (item.campusId ?? 'umm-3') === campus.id) ??
+        null;
+      setSelectedIncident(firstInCampus);
+    },
+    [incidents]
+  );
+
   const selectedDistance = useMemo(() => {
-    if (!coords || !selectedIncident) return null;
+    if (!effectiveCoords || !selectedIncident) return null;
     return calculateHaversineDistance(
-      { latitude: coords.latitude, longitude: coords.longitude },
+      effectiveCoords,
       selectedIncident.coordinates
     );
-  }, [coords, selectedIncident]);
+  }, [effectiveCoords, selectedIncident]);
 
-  const handleSelectIncident = useCallback((incident: IncidentItem) => {
-    setSelectedIncident((prev) => (prev?.id === incident.id ? null : incident));
+  const handleSelectIncident = useCallback((incident: IncidentItem | null) => {
+    setSelectedIncident((prev) => {
+      if (!incident) return null;
+      return prev?.id === incident.id ? prev : incident;
+    });
   }, []);
 
   const handleCheckDuplicate = useCallback(
     (incident: IncidentItem) => {
-      if (!coords) {
+      if (!effectiveCoords) {
         Alert.alert(
-          'Lokasi GPS Belum Tersedia',
-          'Aktifkan GPS atau izinkan akses lokasi untuk menguji radius spasial 25 meter.'
+          'Lokasi Belum Tersedia',
+          'Aktifkan izin GPS atau ketuk tombol "Tes di GKB 3" di kanan atas peta untuk mensimulasikan posisi di dalam UMM Kampus 3.'
         );
         return;
       }
 
-      const userCoord = { latitude: coords.latitude, longitude: coords.longitude };
-      const isDup = isDuplicateCandidate(userCoord, incident.coordinates, 25);
+      if (!isInsideCampus) {
+        Alert.alert(
+          'Di Luar Denah Kampus',
+          `Posisi GPS Anda saat ini berada di luar garis denah ${activeCampus.shortName}. Ketuk "Tes di GKB 3" di kanan atas jika ingin menguji simulasi radius ${DUPLICATE_RADIUS_METERS}m di dalam kampus.`
+        );
+        return;
+      }
+
+      const isDup = isDuplicateCandidate(
+        effectiveCoords,
+        incident.coordinates,
+        DUPLICATE_RADIUS_METERS
+      );
 
       setTestedIncident(incident);
 
       if (isDup) {
         setDuplicateModalVisible(true);
       } else {
-        const dist = calculateHaversineDistance(userCoord, incident.coordinates);
+        const dist = calculateHaversineDistance(
+          effectiveCoords,
+          incident.coordinates
+        );
         Alert.alert(
-          'Bukan Duplikat Spasial',
-          `Jarak Anda ke insiden ini adalah ${dist.toFixed(
-            1
-          )} meter (> 25 m). Laporan ini dianggap masalah baru di lokasi berbeda.`
+          `Di Luar Radius ${DUPLICATE_RADIUS_METERS} Meter`,
+          `Jarak posisi Anda di kampus ke titik ini adalah ${dist} m (> ${DUPLICATE_RADIUS_METERS} m). Laporan Anda di titik ini akan menjadi temuan terpisah.`
         );
       }
     },
-    [coords]
+    [effectiveCoords, isInsideCampus, activeCampus]
   );
 
-  const handleMergeDuplicate = useCallback((incidentId: string) => {
+  const handleMergeDuplicate = useCallback((id: string) => {
     setDuplicateModalVisible(false);
     setIncidents((prev) =>
       prev.map((item) =>
-        item.id === incidentId
+        item.id === id
           ? { ...item, confirmationsCount: item.confirmationsCount + 1 }
           : item
       )
     );
+    setSelectedIncident((prev) =>
+      prev && prev.id === id
+        ? { ...prev, confirmationsCount: prev.confirmationsCount + 1 }
+        : prev
+    );
     Alert.alert(
-      'Berhasil Bergabung',
-      'Laporan Anda digabungkan sebagai bukti penguat. Tim Sarpras menerima prioritas penanganan lebih tinggi.'
+      'Dukungan Ditambahkan',
+      'Konfirmasi Anda digabungkan pada laporan gedung ini sebagai sinyal prioritas penanganan.'
     );
   }, []);
 
@@ -99,67 +181,52 @@ export default function MapScreen() {
 
   return (
     <View style={styles.container}>
-      {/* 1. Header Peta */}
-      <View style={styles.header}>
-        <View style={styles.headerBrand}>
-          <Ionicons name="map" size={20} color={colors.primary} />
-          <Text style={styles.headerTitle}>Peta Pantauan Kampus</Text>
+      <MapViewLBS
+        activeCampus={activeCampus}
+        campuses={UMM_CAMPUSES}
+        onSelectCampus={handleSelectCampus}
+        userCoords={effectiveCoords}
+        isInsideCampus={isInsideCampus}
+        isSimulatedInside={isSimulatedInside}
+        onToggleSimulation={() => setIsSimulatedInside((prev) => !prev)}
+        permissionGranted={permissionGranted}
+        isLoadingGPS={isLoadingGPS}
+        gpsError={gpsError}
+        incidents={campusIncidents}
+        selectedIncident={selectedIncident}
+        onSelectIncident={handleSelectIncident}
+        onRefreshGPS={refresh}
+        topInset={Math.max(insets.top, 12)}
+      />
+
+      {selectedIncident ? (
+        <View style={styles.bottomSheetOverlay}>
+          <IncidentSummaryCard
+            incident={selectedIncident}
+            userCoords={effectiveCoords}
+            haversineDistance={selectedDistance}
+            onCheckDuplicate={handleCheckDuplicate}
+            onClose={() => setSelectedIncident(null)}
+            onViewDetails={() => router.push('/(tabs)')}
+          />
         </View>
-        <Pressable
-          style={({ pressed }) => [styles.refreshBtn, pressed && styles.btnPressed]}
-          onPress={refresh}
-        >
-          <Ionicons name="locate-outline" size={18} color={colors.primary} />
-        </Pressable>
-      </View>
+      ) : (
+        <View style={styles.bottomHintPill}>
+          <Ionicons name="radio-button-on" size={14} color={colors.primary} />
+          <Text style={styles.bottomHintText}>
+            Ketuk pin di denah {activeCampus.shortName} untuk cek radius{' '}
+            {DUPLICATE_RADIUS_METERS}m
+          </Text>
+        </View>
+      )}
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* 2. Interactive MapView */}
-        <MapViewLBS
-          userCoords={coords ? { latitude: coords.latitude, longitude: coords.longitude } : null}
-          permissionGranted={permissionGranted}
-          isLoadingGPS={isLoadingGPS}
-          gpsError={gpsError}
-          incidents={incidents}
-          selectedIncident={selectedIncident}
-          onSelectIncident={handleSelectIncident}
-          onRefreshGPS={refresh}
-        />
-
-        {/* 3. Incident Summary Card jika ada insiden terpilih */}
-        {selectedIncident ? (
-          <View style={styles.cardContainer}>
-            <IncidentSummaryCard
-              incident={selectedIncident}
-              userCoords={coords ? { latitude: coords.latitude, longitude: coords.longitude } : null}
-              haversineDistance={selectedDistance}
-              onCheckDuplicate={handleCheckDuplicate}
-              onClose={() => setSelectedIncident(null)}
-              onViewDetails={() => router.push('/(tabs)')}
-            />
-          </View>
-        ) : (
-          <View style={styles.instructionBox}>
-            <Ionicons name="finger-print-outline" size={24} color={colors.primary} />
-            <Text style={styles.instructionText}>
-              Sentuh salah satu penanda pada peta untuk melihat detail insiden dan
-              menguji kalkulasi jarak Haversine (radius 25 m).
-            </Text>
-          </View>
-        )}
-      </ScrollView>
-
-      {/* 4. Modal Duplikat Spasial (PRD F-11 & F-12) */}
       <DuplicateDetectionModal
         visible={duplicateModalVisible}
         existingIncident={testedIncident}
         distanceMeters={
-          coords && testedIncident
+          effectiveCoords && testedIncident
             ? calculateHaversineDistance(
-                { latitude: coords.latitude, longitude: coords.longitude },
+                effectiveCoords,
                 testedIncident.coordinates
               )
             : null
@@ -175,63 +242,34 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surfaceSubtle,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+  bottomSheetOverlay: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
+    bottom: spacing.md,
   },
-  headerBrand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  headerTitle: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  refreshBtn: {
-    width: 36,
-    height: 36,
+  bottomHintPill: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg,
+    bottom: spacing.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: radii.full,
-    backgroundColor: colors.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scrollContent: {
-    padding: spacing.md,
-    paddingBottom: 80,
-    gap: spacing.md,
-  },
-  cardContainer: {
-    marginTop: spacing.xs,
-  },
-  instructionBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: spacing.md,
-    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    ...shadows.sm,
   },
-  instructionText: {
-    flex: 1,
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  btnPressed: {
-    opacity: 0.8,
+  bottomHintText: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.medium,
+    color: colors.secondary,
   },
 });

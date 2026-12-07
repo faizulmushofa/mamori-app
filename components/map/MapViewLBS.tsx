@@ -1,203 +1,352 @@
-import React, { useState, useMemo } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
+import MapView, { Marker, Circle, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
-import {
-  CATEGORY_METADATA,
-  SEVERITY_METADATA,
-  type IncidentItem,
-  type IncidentCategory,
-} from '../../types/incident';
-import {
-  calculateHaversineDistance,
-  formatDistance,
-} from '../../lib/actions/geo.actions';
-import type { Coordinates } from '../../lib/types/geo.types';
+import { DUPLICATE_RADIUS_METERS } from '../../lib/actions/geo.actions';
+import type { IncidentCategory } from '../../types/incident';
+import type { MapViewLBSProps } from './MapViewLBS.types';
 
-interface MapViewLBSProps {
-  userCoords: Coordinates | null;
-  permissionGranted: boolean;
-  isLoadingGPS: boolean;
-  gpsError: string | null;
-  incidents: IncidentItem[];
-  selectedIncident: IncidentItem | null;
-  onSelectIncident: (incident: IncidentItem) => void;
-  onRefreshGPS: () => void;
-}
-
-const getCategoryIcon = (category: IncidentCategory) => {
+const getCategoryPinIcon = (category: IncidentCategory) => {
   switch (category) {
     case 'bencana':
-      return <Ionicons name="warning" size={16} color={colors.textInverse} />;
+      return 'warning' as const;
     case 'drainase':
-      return <Ionicons name="water" size={16} color={colors.textInverse} />;
+      return 'water' as const;
     case 'listrik':
-      return <Ionicons name="flash" size={16} color={colors.textInverse} />;
+      return 'flash' as const;
     case 'pohon':
-      return <Ionicons name="leaf" size={16} color={colors.textInverse} />;
+      return 'leaf' as const;
     case 'kebersihan':
-      return <Ionicons name="trash" size={16} color={colors.textInverse} />;
+      return 'trash' as const;
     case 'fasilitas':
-      return <Ionicons name="construct" size={16} color={colors.textInverse} />;
+      return 'construct' as const;
     default:
-      return <Ionicons name="alert" size={16} color={colors.textInverse} />;
+      return 'alert-circle' as const;
   }
 };
 
 /**
- * Komponen Peta Interaktif LBS Mamori (Pertemuan 9 & PRD F-10)
+ * Peta LBS Interaktif UMM (Native `react-native-maps`)
+ * Menampilkan garis batas denah kampus (`<Polygon />`), gedung & titik kumpul UMM,
+ * pemilih Kampus 3 / 2 / 1, dan lingkaran radius duplikat 10 meter.
  */
 export const MapViewLBS: React.FC<MapViewLBSProps> = ({
+  activeCampus,
+  campuses,
+  onSelectCampus,
   userCoords,
+  isInsideCampus,
+  isSimulatedInside,
+  onToggleSimulation,
   permissionGranted,
   isLoadingGPS,
-  gpsError,
   incidents,
   selectedIncident,
   onSelectIncident,
   onRefreshGPS,
+  topInset = 16,
 }) => {
-  const [mapType, setMapType] = useState<'standard' | 'schematic'>('standard');
+  const mapRef = useRef<MapView | null>(null);
+  const [mapType, setMapType] = useState<'standard' | 'hybrid'>('standard');
 
-  const selectedDistance = useMemo(() => {
-    if (!userCoords || !selectedIncident) return null;
-    return calculateHaversineDistance(userCoords, selectedIncident.coordinates);
-  }, [userCoords, selectedIncident]);
+  const initialRegion: Region = {
+    latitude: activeCampus.center.latitude,
+    longitude: activeCampus.center.longitude,
+    latitudeDelta: activeCampus.zoomDelta,
+    longitudeDelta: activeCampus.zoomDelta,
+  };
+
+  // Fokuskan kamera ke batas denah kampus saat kampus diganti
+  useEffect(() => {
+    mapRef.current?.animateToRegion(
+      {
+        latitude: activeCampus.center.latitude,
+        longitude: activeCampus.center.longitude,
+        latitudeDelta: activeCampus.zoomDelta,
+        longitudeDelta: activeCampus.zoomDelta,
+      },
+      380
+    );
+  }, [activeCampus]);
+
+  // Fokus halus ke titik insiden terpilih
+  useEffect(() => {
+    if (selectedIncident && mapRef.current) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: selectedIncident.coordinates.latitude - 0.00035,
+          longitude: selectedIncident.coordinates.longitude,
+          latitudeDelta: 0.0022,
+          longitudeDelta: 0.0022,
+        },
+        320
+      );
+    }
+  }, [selectedIncident]);
+
+  const handleFocusCampusOrUser = () => {
+    onRefreshGPS();
+    const target = isInsideCampus && userCoords ? userCoords : activeCampus.center;
+    const delta = isInsideCampus && userCoords ? 0.0024 : activeCampus.zoomDelta;
+    mapRef.current?.animateToRegion(
+      {
+        latitude: target.latitude,
+        longitude: target.longitude,
+        latitudeDelta: delta,
+        longitudeDelta: delta,
+      },
+      350
+    );
+  };
 
   return (
     <View style={styles.container}>
-      <View style={styles.mapCanvas}>
-        <View style={styles.gridBackground}>
-          <Text style={styles.campusWatermark}>
-            KAMPUS TERPADU MAMORI • SEKTOR 1
-          </Text>
+      <MapView
+        ref={mapRef}
+        style={StyleSheet.absoluteFill}
+        initialRegion={initialRegion}
+        mapType={mapType}
+        showsUserLocation={permissionGranted && !isSimulatedInside}
+        showsMyLocationButton={false}
+        showsCompass={false}
+        toolbarEnabled={false}
+        onPress={() => onSelectIncident(null)}
+      >
+        {/* 1. Poligon Pembatas Denah Kampus UMM */}
+        <Polygon
+          coordinates={activeCampus.boundary}
+          strokeColor={colors.primary}
+          strokeWidth={2}
+          fillColor="rgba(15, 23, 42, 0.045)"
+        />
 
-          {/* User Location Indicator */}
-          {userCoords && (
-            <View style={styles.userMarkerContainer}>
-              <View style={styles.userPulseRing} />
-              <View style={styles.userMarkerDot} />
-              <View style={styles.userCallout}>
-                <View style={styles.userCalloutRow}>
-                  <Ionicons name="navigate" size={10} color={colors.primary} />
-                  <Text style={styles.userCalloutText}>Posisi Anda</Text>
-                </View>
-                <Text style={styles.coordsMini}>
-                  {userCoords.latitude.toFixed(5)}, {userCoords.longitude.toFixed(5)}
+        {/* 2. Titik Kumpul & Landmark Gedung UMM */}
+        {activeCampus.landmarks.map((lm) => {
+          const isAssembly = lm.kind === 'assembly_point';
+          return (
+            <Marker
+              key={lm.id}
+              coordinate={lm.coordinates}
+              anchor={{ x: 0.5, y: 0.5 }}
+              tracksViewChanges={false}
+            >
+              <View
+                style={[
+                  styles.landmarkTag,
+                  isAssembly && styles.landmarkAssemblyTag,
+                ]}
+              >
+                {isAssembly && (
+                  <Ionicons name="shield-checkmark" size={10} color={colors.success} />
+                )}
+                <Text
+                  style={[
+                    styles.landmarkTagText,
+                    isAssembly && styles.landmarkAssemblyText,
+                  ]}
+                >
+                  {lm.name}
                 </Text>
               </View>
+            </Marker>
+          );
+        })}
+
+        {/* 3. Titik Posisi Simulasi di Dalam Kampus (jika diaktifkan saat tes di luar kampus) */}
+        {isSimulatedInside && userCoords && (
+          <Marker
+            coordinate={userCoords}
+            anchor={{ x: 0.5, y: 0.5 }}
+            tracksViewChanges={false}
+          >
+            <View style={styles.simUserOuter}>
+              <View style={styles.simUserDot} />
             </View>
-          )}
+          </Marker>
+        )}
 
-          {/* Render 25m Circle Radius untuk Insiden Terpilih */}
-          {selectedIncident && (
-            <View style={styles.radius25mOverlay}>
-              <View style={styles.radius25mCircle} />
-              <Text style={styles.radiusLabel}>Radius Duplikat: 25 m</Text>
-            </View>
-          )}
+        {/* 4. Lingkaran Radius Duplikat Spasial 10 Meter */}
+        {selectedIncident && (
+          <Circle
+            center={selectedIncident.coordinates}
+            radius={DUPLICATE_RADIUS_METERS}
+            fillColor={colors.radius25mCircle}
+            strokeColor={colors.radius25mStroke}
+            strokeWidth={2}
+          />
+        )}
 
-          {/* Incident Pins */}
-          <View style={styles.markersLayer}>
-            {incidents.map((inc) => {
-              const isSelected = selectedIncident?.id === inc.id;
-              const catMeta = CATEGORY_METADATA[inc.category];
-              const sevMeta = SEVERITY_METADATA[inc.severity];
-
-              return (
-                <Pressable
-                  key={inc.id}
-                  style={({ pressed }) => [
-                    styles.pinContainer,
-                    isSelected && styles.pinContainerSelected,
-                    pressed && styles.pinPressed,
-                  ]}
-                  onPress={() => onSelectIncident(inc)}
-                >
-                  <View
-                    style={[
-                      styles.pinBubble,
-                      { backgroundColor: catMeta.color },
-                      isSelected && styles.pinBubbleSelected,
-                    ]}
-                  >
-                    {getCategoryIcon(inc.category)}
-                  </View>
-                  <View style={[styles.pinTail, { borderTopColor: catMeta.color }]} />
-
-                  <View
-                    style={[
-                      styles.miniSevBadge,
-                      { backgroundColor: sevMeta.bgColor, borderColor: sevMeta.color },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.miniSevText, { color: sevMeta.color }]}
-                      numberOfLines={1}
-                    >
-                      {inc.title.slice(0, 14)}...
+        {/* 5. Pin Insiden di Koordinat Gedung UMM Asli */}
+        {incidents.map((inc) => {
+          const isSelected = selectedIncident?.id === inc.id;
+          return (
+            <Marker
+              key={inc.id}
+              coordinate={inc.coordinates}
+              onPress={(e) => {
+                e.stopPropagation();
+                onSelectIncident(inc);
+              }}
+              tracksViewChanges={false}
+            >
+              <View style={styles.markerWrapper}>
+                {isSelected && (
+                  <View style={styles.radiusTag}>
+                    <Text style={styles.radiusTagText}>
+                      Radius {DUPLICATE_RADIUS_METERS}m
                     </Text>
                   </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+                )}
+                <View
+                  style={[
+                    styles.markerPin,
+                    isSelected ? styles.markerPinSelected : styles.markerPinDefault,
+                  ]}
+                >
+                  <Ionicons
+                    name={getCategoryPinIcon(inc.category)}
+                    size={isSelected ? 17 : 15}
+                    color={colors.textInverse}
+                  />
+                </View>
+                <View
+                  style={[
+                    styles.markerTip,
+                    {
+                      borderTopColor: isSelected
+                        ? colors.danger
+                        : colors.primary,
+                    },
+                  ]}
+                />
+              </View>
+            </Marker>
+          );
+        })}
+      </MapView>
 
-        {/* Floating Top Controls */}
-        <View style={styles.topControlBar}>
-          <View style={styles.gpsStatusPill}>
+      {/* Top Floating Header + Campus Selector */}
+      <View style={[styles.topOverlayWrap, { top: topInset + 6 }]}>
+        <View style={styles.topFloatingBar}>
+          <View style={styles.statusLeft}>
             <View
               style={[
-                styles.statusDot,
+                styles.gpsDot,
                 {
-                  backgroundColor: permissionGranted
+                  backgroundColor: isLoadingGPS
+                    ? colors.warning
+                    : isInsideCampus
                     ? colors.success
                     : colors.warning,
                 },
               ]}
             />
-            <Text style={styles.gpsStatusText}>
+            <Text style={styles.statusTitle} numberOfLines={1}>
+              {activeCampus.shortName} •{' '}
               {isLoadingGPS
                 ? 'Mencari GPS...'
-                : gpsError
-                ? 'GPS Terbatas'
-                : 'GPS Aktif'}
+                : isInsideCampus
+                ? isSimulatedInside
+                  ? 'Mode Simulasi Kampus'
+                  : 'Di Dalam Area'
+                : 'Di Luar Denah'}
             </Text>
             {isLoadingGPS && (
               <ActivityIndicator size="small" color={colors.primary} />
             )}
           </View>
-        </View>
-
-        {/* Floating Action Buttons */}
-        <View style={styles.floatingActions}>
-          <Pressable
-            style={({ pressed }) => [styles.floatBtn, pressed && styles.btnPressed]}
-            onPress={onRefreshGPS}
-          >
-            <Ionicons name="locate" size={15} color={colors.textMain} />
-            <Text style={styles.floatBtnLabel}>GPS Saya</Text>
-          </Pressable>
 
           <Pressable
-            style={({ pressed }) => [styles.floatBtn, pressed && styles.btnPressed]}
-            onPress={() =>
-              setMapType((prev) => (prev === 'standard' ? 'schematic' : 'standard'))
-            }
+            onPress={onToggleSimulation}
+            style={[
+              styles.simTogglePill,
+              isSimulatedInside && styles.simTogglePillActive,
+            ]}
           >
-            <Ionicons name="layers-outline" size={15} color={colors.textMain} />
-            <Text style={styles.floatBtnLabel}>
-              {mapType === 'standard' ? 'Peta' : 'Skema'}
+            <Text
+              style={[
+                styles.simToggleText,
+                isSimulatedInside && styles.simToggleTextActive,
+              ]}
+            >
+              {isSimulatedInside ? 'GPS Asli' : 'Tes di GKB 3'}
             </Text>
           </Pressable>
         </View>
+
+        {/* Pemilih Denah Per Kampus UMM */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.campusSelectorRow}
+        >
+          {campuses.map((c) => {
+            const active = c.id === activeCampus.id;
+            return (
+              <Pressable
+                key={c.id}
+                onPress={() => onSelectCampus(c)}
+                style={[styles.campusChip, active && styles.campusChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.campusChipText,
+                    active && styles.campusChipTextActive,
+                  ]}
+                >
+                  {c.shortName}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Right-Side Floating Circular Controls */}
+      <View
+        style={[
+          styles.rightControls,
+          selectedIncident ? styles.rightControlsRaised : styles.rightControlsLow,
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Fokus ke denah kampus"
+          style={({ pressed }) => [
+            styles.circleControlBtn,
+            pressed && styles.btnPressed,
+          ]}
+          onPress={handleFocusCampusOrUser}
+        >
+          <Ionicons name="locate" size={20} color={colors.textMain} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ubah lapisan peta satelit"
+          style={({ pressed }) => [
+            styles.circleControlBtn,
+            mapType === 'hybrid' && styles.circleControlBtnActive,
+            pressed && styles.btnPressed,
+          ]}
+          onPress={() =>
+            setMapType((prev) => (prev === 'standard' ? 'hybrid' : 'standard'))
+          }
+        >
+          <Ionicons
+            name="layers-outline"
+            size={20}
+            color={mapType === 'hybrid' ? colors.textInverse : colors.textMain}
+          />
+        </Pressable>
       </View>
     </View>
   );
@@ -205,137 +354,168 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    height: 380,
-    width: '100%',
+    flex: 1,
     backgroundColor: colors.surfaceSubtle,
-    borderRadius: radii.xl,
-    overflow: 'hidden',
+  },
+  topOverlayWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    gap: 8,
+  },
+  topFloatingBar: {
+    marginHorizontal: spacing.md,
+    height: 46,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    ...shadows.md,
-  },
-  mapCanvas: {
-    flex: 1,
-    position: 'relative',
-  },
-  gridBackground: {
-    flex: 1,
-    backgroundColor: '#E2E8F0',
-    justifyContent: 'center',
+    paddingHorizontal: 12,
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing.md,
+    justifyContent: 'space-between',
+    gap: 8,
+    ...shadows.sm,
   },
-  campusWatermark: {
-    position: 'absolute',
-    top: spacing.md,
-    fontSize: typography.size.xs,
-    color: '#94A3B8',
-    fontWeight: typography.weight.bold,
-    letterSpacing: 1.5,
-  },
-  userMarkerContainer: {
-    position: 'absolute',
-    top: '40%',
-    left: '46%',
+  statusLeft: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 7,
+    flex: 1,
   },
-  userPulseRing: {
-    position: 'absolute',
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(29, 78, 216, 0.2)',
-    top: -14,
-    left: -14,
+  gpsDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  userMarkerDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+  statusTitle: {
+    fontSize: 13,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+    flexShrink: 1,
+  },
+  simTogglePill: {
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  simTogglePillActive: {
+    backgroundColor: colors.verifiedLight,
+    borderColor: colors.verified,
+  },
+  simToggleText: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  simToggleTextActive: {
+    color: colors.verified,
+  },
+  campusSelectorRow: {
+    paddingHorizontal: spacing.md,
+    gap: 6,
+  },
+  campusChip: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.sm,
+  },
+  campusChipActive: {
     backgroundColor: colors.primary,
-    borderWidth: 3,
-    borderColor: colors.surface,
-    ...shadows.sm,
+    borderColor: colors.primary,
   },
-  userCallout: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
+  campusChipText: {
+    fontSize: 12,
+    fontWeight: typography.weight.semibold,
+    color: colors.textBody,
+  },
+  campusChipTextActive: {
+    color: colors.textInverse,
+  },
+  landmarkTag: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: radii.xs,
-    marginTop: 4,
-    ...shadows.sm,
-    alignItems: 'center',
-  },
-  userCalloutRow: {
+    borderWidth: 1,
+    borderColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
   },
-  userCalloutText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
+  landmarkAssemblyTag: {
+    backgroundColor: colors.successLight,
+    borderColor: '#A7F3D0',
   },
-  coordsMini: {
-    fontSize: 8,
-    color: colors.textMuted,
+  landmarkTagText: {
+    fontSize: 9.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.secondary,
   },
-  radius25mOverlay: {
-    position: 'absolute',
-    top: '25%',
-    left: '20%',
-    alignItems: 'center',
-    justifyContent: 'center',
+  landmarkAssemblyText: {
+    color: colors.success,
   },
-  radius25mCircle: {
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    backgroundColor: colors.radius25mCircle,
-    borderWidth: 2,
-    borderColor: colors.radius25mStroke,
-    borderStyle: 'dashed',
-  },
-  radiusLabel: {
-    position: 'absolute',
-    bottom: -16,
-    fontSize: 9,
-    fontWeight: typography.weight.bold,
-    color: colors.danger,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 6,
-    borderRadius: radii.xs,
-  },
-  markersLayer: {
-    ...StyleSheet.absoluteFill,
-    justifyContent: 'space-around',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    padding: spacing.xl,
-  },
-  pinContainer: {
-    alignItems: 'center',
-    margin: spacing.sm,
-  },
-  pinContainerSelected: {
-    transform: [{ scale: 1.15 }],
-    zIndex: 10,
-  },
-  pinBubble: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  simUserOuter: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(37, 99, 235, 0.22)',
     justifyContent: 'center',
     alignItems: 'center',
-    ...shadows.md,
+  },
+  simUserDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.verified,
     borderWidth: 2,
     borderColor: colors.surface,
   },
-  pinBubbleSelected: {
-    borderColor: colors.warning,
-    borderWidth: 3,
+  markerWrapper: {
+    alignItems: 'center',
   },
-  pinTail: {
+  radiusTag: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    marginBottom: 4,
+  },
+  radiusTagText: {
+    fontSize: 10,
+    fontWeight: typography.weight.bold,
+    color: colors.danger,
+  },
+  markerPin: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: colors.surface,
+    ...shadows.md,
+  },
+  markerPinDefault: {
+    backgroundColor: colors.primary,
+  },
+  markerPinSelected: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: colors.danger,
+    borderWidth: 2.5,
+  },
+  markerTip: {
     width: 0,
     height: 0,
     borderLeftWidth: 5,
@@ -343,77 +523,36 @@ const styles = StyleSheet.create({
     borderTopWidth: 6,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
+    marginTop: -1,
   },
-  miniSevBadge: {
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: radii.xs,
-    borderWidth: 1,
-    marginTop: 2,
-    maxWidth: 90,
-  },
-  miniSevText: {
-    fontSize: 8,
-    fontWeight: typography.weight.semibold,
-  },
-  topControlBar: {
+  rightControls: {
     position: 'absolute',
-    top: spacing.md,
-    left: spacing.md,
     right: spacing.md,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 10,
   },
-  gpsStatusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.full,
-    gap: spacing.xs,
-    ...shadows.sm,
+  rightControlsLow: {
+    bottom: 76,
   },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  rightControlsRaised: {
+    bottom: 248,
   },
-  gpsStatusText: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  floatingActions: {
-    position: 'absolute',
-    bottom: spacing.md,
-    right: spacing.md,
-    gap: spacing.sm,
-  },
-  floatBtn: {
+  circleControlBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.md,
-    flexDirection: 'row',
-    gap: 4,
     borderWidth: 1,
     borderColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...shadows.sm,
   },
-  floatBtnLabel: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  pinPressed: {
-    opacity: 0.8,
+  circleControlBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   btnPressed: {
     opacity: 0.8,
-    transform: [{ scale: 0.97 }],
+    transform: [{ scale: 0.96 }],
   },
 });
