@@ -15,7 +15,7 @@ import {
   reduceUpload,
   shouldPersistProgress,
 } from '../lib/actions/upload.actions.ts';
-import { MAX_PHOTO_BYTES } from '../lib/constants/storage.ts';
+import { MAX_PHOTO_BYTES } from '../lib/constants/storage.constants.ts';
 
 const USER_ID = '2f1c9a1e-1111-4222-8333-444455556666';
 const PHOTO_ID = '9b8c7d6e-aaaa-4bbb-8ccc-ddddeeeeffff';
