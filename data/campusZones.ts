@@ -1,29 +1,13 @@
-import type { Coordinates } from '../lib/types/geo.types';
+import type { CampusLandmark, CampusZone } from '../lib/types/map.types.ts';
 
-export interface CampusLandmark {
-  id: string;
-  name: string;
-  kind: 'building' | 'assembly_point' | 'mosque' | 'facility';
-  coordinates: Coordinates;
-}
-
-export interface CampusZone {
-  id: 'umm-3' | 'umm-2' | 'umm-1';
-  shortName: string;
-  name: string;
-  address: string;
-  center: Coordinates;
-  zoomDelta: number;
-  /** Titik simulasi default di dalam kampus untuk pengujian saat berada di luar kampus */
-  demoAnchor: Coordinates;
-  /** Poligon batas pagar area kampus (urutan searah jarum jam) */
-  boundary: Coordinates[];
-  landmarks: CampusLandmark[];
-}
+export type { CampusLandmark, CampusZone };
 
 /**
- * Data Spasial Resmi Denah Universitas Muhammadiyah Malang (UMM)
- * Fokus Utama: Kampus III Terpadu (Jl. Raya Tlogomas No. 246, Malang)
+ * Data Spasial Presisi Denah Universitas Muhammadiyah Malang (UMM)
+ * Diselaraskan dengan survei OpenStreetMap:
+ * - Kampus III Terpadu (way 928228540, disederhanakan RDP toleransi ±5,5 m)
+ * - Kampus II Bendungan Sutami (way 1359806464)
+ * - Kampus I Jl. Bandung No. 1 (way 391477725)
  */
 export const UMM_CAMPUSES: CampusZone[] = [
   {
@@ -32,78 +16,133 @@ export const UMM_CAMPUSES: CampusZone[] = [
     name: 'UMM Kampus III Terpadu (Tlogomas)',
     address: 'Jl. Raya Tlogomas No. 246, Lowokwaru, Kota Malang',
     center: {
-      latitude: -7.9209,
-      longitude: 112.5972,
+      latitude: -7.921208,
+      longitude: 112.597244,
     },
-    zoomDelta: 0.0052,
-    // Dekat GKB III (~6m dari inc-001) untuk memudahkan demo deteksi duplikat 10m
+    zoomDelta: 0.0068,
+    // Dekat Gedung GKB 3 (~3 m dari titik laporan GKB 3) untuk uji duplikat radius 10 m
     demoAnchor: {
-      latitude: -7.91944,
-      longitude: 112.59553,
+      latitude: -7.921185,
+      longitude: 112.599305,
     },
     boundary: [
-      { latitude: -7.91845, longitude: 112.59445 }, // Batas Barat Laut (Area GKB III / Utara)
-      { latitude: -7.91855, longitude: 112.59760 }, // Batas Utara (Aliran Brantas Utara)
-      { latitude: -7.91965, longitude: 112.60015 }, // Batas Timur Laut (Area GKB I & II)
-      { latitude: -7.92195, longitude: 112.60025 }, // Batas Tenggara (Belakang GKB II)
-      { latitude: -7.92445, longitude: 112.59745 }, // Batas Selatan (Selatan UMM Dome)
-      { latitude: -7.92425, longitude: 112.59495 }, // Batas Barat Daya (Area Dome & Karyawiguna)
-      { latitude: -7.92105, longitude: 112.59465 }, // Gerbang Barat Jl. Raya Tlogomas (Masjid AR Fachruddin)
+      { latitude: -7.919655, longitude: 112.596282 },
+      { latitude: -7.919447, longitude: 112.596417 },
+      { latitude: -7.918793, longitude: 112.595026 },
+      { latitude: -7.918161, longitude: 112.594325 },
+      { latitude: -7.918202, longitude: 112.594277 },
+      { latitude: -7.917886, longitude: 112.59371 },
+      { latitude: -7.918026, longitude: 112.593307 },
+      { latitude: -7.918411, longitude: 112.59354 },
+      { latitude: -7.918443, longitude: 112.594254 },
+      { latitude: -7.919353, longitude: 112.594819 },
+      { latitude: -7.92005, longitude: 112.595107 },
+      { latitude: -7.920133, longitude: 112.595313 },
+      { latitude: -7.920085, longitude: 112.595497 },
+      { latitude: -7.920427, longitude: 112.595474 },
+      { latitude: -7.920389, longitude: 112.595066 },
+      { latitude: -7.920592, longitude: 112.594885 },
+      { latitude: -7.920646, longitude: 112.594949 },
+      { latitude: -7.92054, longitude: 112.595166 },
+      { latitude: -7.920559, longitude: 112.595396 },
+      { latitude: -7.921066, longitude: 112.595229 },
+      { latitude: -7.922555, longitude: 112.596552 },
+      { latitude: -7.92257, longitude: 112.596637 },
+      { latitude: -7.922463, longitude: 112.596738 },
+      { latitude: -7.922309, longitude: 112.596776 },
+      { latitude: -7.921903, longitude: 112.596629 },
+      { latitude: -7.921804, longitude: 112.596824 },
+      { latitude: -7.922618, longitude: 112.597123 },
+      { latitude: -7.922853, longitude: 112.597501 },
+      { latitude: -7.922792, longitude: 112.59771 },
+      { latitude: -7.922605, longitude: 112.597868 },
+      { latitude: -7.922288, longitude: 112.597801 },
+      { latitude: -7.922042, longitude: 112.597887 },
+      { latitude: -7.921807, longitude: 112.598115 },
+      { latitude: -7.92175, longitude: 112.598439 },
+      { latitude: -7.922717, longitude: 112.598348 },
+      { latitude: -7.922766, longitude: 112.598838 },
+      { latitude: -7.922167, longitude: 112.598966 },
+      { latitude: -7.922214, longitude: 112.599377 },
+      { latitude: -7.922387, longitude: 112.599675 },
+      { latitude: -7.922522, longitude: 112.599804 },
+      { latitude: -7.922935, longitude: 112.599576 },
+      { latitude: -7.923283, longitude: 112.599643 },
+      { latitude: -7.923346, longitude: 112.599808 },
+      { latitude: -7.923229, longitude: 112.600059 },
+      { latitude: -7.923271, longitude: 112.600191 },
+      { latitude: -7.923601, longitude: 112.599826 },
+      { latitude: -7.923866, longitude: 112.599879 },
+      { latitude: -7.924004, longitude: 112.600105 },
+      { latitude: -7.92394, longitude: 112.600494 },
+      { latitude: -7.923641, longitude: 112.600849 },
+      { latitude: -7.923517, longitude: 112.601311 },
+      { latitude: -7.923544, longitude: 112.601457 },
+      { latitude: -7.923901, longitude: 112.601957 },
+      { latitude: -7.923287, longitude: 112.602411 },
+      { latitude: -7.922003, longitude: 112.600831 },
+      { latitude: -7.920091, longitude: 112.597766 },
+      { latitude: -7.919731, longitude: 112.596998 },
+      { latitude: -7.919874, longitude: 112.596935 },
+      { latitude: -7.919834, longitude: 112.596832 },
+      { latitude: -7.920001, longitude: 112.596728 },
+      { latitude: -7.920016, longitude: 112.596502 },
+      { latitude: -7.919885, longitude: 112.596327 },
     ],
     landmarks: [
       {
         id: 'lm-gkb1',
         name: 'GKB I',
         kind: 'building',
-        coordinates: { latitude: -7.92080, longitude: 112.59820 },
+        coordinates: { latitude: -7.920663, longitude: 112.598186 },
       },
       {
         id: 'lm-gkb2',
         name: 'GKB II',
         kind: 'building',
-        coordinates: { latitude: -7.92110, longitude: 112.59920 },
+        coordinates: { latitude: -7.921339, longitude: 112.599012 },
       },
       {
         id: 'lm-gkb3',
         name: 'GKB III (Teknik)',
         kind: 'building',
-        coordinates: { latitude: -7.91940, longitude: 112.59550 },
+        coordinates: { latitude: -7.921182, longitude: 112.599301 },
       },
       {
         id: 'lm-gkb4',
         name: 'GKB IV',
         kind: 'building',
-        coordinates: { latitude: -7.91990, longitude: 112.59680 },
+        coordinates: { latitude: -7.92192, longitude: 112.600061 },
       },
       {
         id: 'lm-rektorat',
         name: 'Gedung Rektorat',
         kind: 'building',
-        coordinates: { latitude: -7.92040, longitude: 112.59755 },
+        coordinates: { latitude: -7.921686, longitude: 112.598102 },
       },
       {
         id: 'lm-perpus',
         name: 'Perpustakaan Pusat',
         kind: 'facility',
-        coordinates: { latitude: -7.92150, longitude: 112.59740 },
+        coordinates: { latitude: -7.920614, longitude: 112.596931 },
       },
       {
         id: 'lm-masjid',
         name: 'Masjid AR Fachruddin',
         kind: 'mosque',
-        coordinates: { latitude: -7.92113, longitude: 112.59583 },
+        coordinates: { latitude: -7.921255, longitude: 112.595863 },
       },
       {
         id: 'lm-dome',
-        name: 'Titik Kumpul UMM Dome',
+        name: 'UMM Dome',
         kind: 'assembly_point',
-        coordinates: { latitude: -7.92365, longitude: 112.59585 },
+        coordinates: { latitude: -7.919634, longitude: 112.595556 },
       },
       {
         id: 'lm-helipad',
         name: 'Titik Kumpul Helipad',
         kind: 'assembly_point',
-        coordinates: { latitude: -7.92075, longitude: 112.59665 },
+        coordinates: { latitude: -7.921711, longitude: 112.597235 },
       },
     ],
   },
@@ -113,26 +152,36 @@ export const UMM_CAMPUSES: CampusZone[] = [
     name: 'UMM Kampus II (Bendungan Sutami)',
     address: 'Jl. Bendungan Sutami No. 188, Sumbersari, Kota Malang',
     center: {
-      latitude: -7.9572,
-      longitude: 112.6142,
+      latitude: -7.957382,
+      longitude: 112.614189,
     },
-    zoomDelta: 0.0032,
+    zoomDelta: 0.0026,
     demoAnchor: {
-      latitude: -7.95722,
-      longitude: 112.61422,
+      latitude: -7.957382,
+      longitude: 112.614189,
     },
     boundary: [
-      { latitude: -7.95635, longitude: 112.61335 },
-      { latitude: -7.95635, longitude: 112.61515 },
-      { latitude: -7.95810, longitude: 112.61515 },
-      { latitude: -7.95810, longitude: 112.61335 },
+      { latitude: -7.957622, longitude: 112.61353 },
+      { latitude: -7.957737, longitude: 112.613574 },
+      { latitude: -7.957745, longitude: 112.613707 },
+      { latitude: -7.958064, longitude: 112.614411 },
+      { latitude: -7.957513, longitude: 112.614737 },
+      { latitude: -7.957482, longitude: 112.614683 },
+      { latitude: -7.957332, longitude: 112.614743 },
+      { latitude: -7.957303, longitude: 112.614644 },
+      { latitude: -7.956968, longitude: 112.61476 },
+      { latitude: -7.956852, longitude: 112.61473 },
+      { latitude: -7.956971, longitude: 112.614262 },
+      { latitude: -7.957239, longitude: 112.613899 },
+      { latitude: -7.957158, longitude: 112.613776 },
+      { latitude: -7.957584, longitude: 112.613597 },
     ],
     landmarks: [
       {
         id: 'lm-k2-main',
         name: 'Gedung Kuliah Kampus II',
         kind: 'building',
-        coordinates: { latitude: -7.95720, longitude: 112.61420 },
+        coordinates: { latitude: -7.957382, longitude: 112.614189 },
       },
     ],
   },
@@ -142,26 +191,32 @@ export const UMM_CAMPUSES: CampusZone[] = [
     name: 'UMM Kampus I (Jl. Bandung)',
     address: 'Jl. Bandung No. 1, Penanggungan, Klojen, Kota Malang',
     center: {
-      latitude: -7.9734,
-      longitude: 112.6231,
+      latitude: -7.962314,
+      longitude: 112.62479,
     },
-    zoomDelta: 0.0028,
+    zoomDelta: 0.0022,
     demoAnchor: {
-      latitude: -7.97342,
-      longitude: 112.62312,
+      latitude: -7.96232,
+      longitude: 112.62465,
     },
     boundary: [
-      { latitude: -7.97275, longitude: 112.62245 },
-      { latitude: -7.97275, longitude: 112.62380 },
-      { latitude: -7.97410, longitude: 112.62380 },
-      { latitude: -7.97410, longitude: 112.62245 },
+      { latitude: -7.962264, longitude: 112.625075 },
+      { latitude: -7.962337, longitude: 112.625057 },
+      { latitude: -7.96232, longitude: 112.624868 },
+      { latitude: -7.962413, longitude: 112.624864 },
+      { latitude: -7.962411, longitude: 112.624772 },
+      { latitude: -7.962381, longitude: 112.62477 },
+      { latitude: -7.96233, longitude: 112.624243 },
+      { latitude: -7.962228, longitude: 112.62425 },
+      { latitude: -7.962273, longitude: 112.624856 },
+      { latitude: -7.96223, longitude: 112.62486 },
     ],
     landmarks: [
       {
         id: 'lm-k1-main',
-        name: 'Gedung Pascasarjana Kampus I',
+        name: 'UMM Kampus I (Pascasarjana)',
         kind: 'building',
-        coordinates: { latitude: -7.97340, longitude: 112.62310 },
+        coordinates: { latitude: -7.962314, longitude: 112.62479 },
       },
     ],
   },
