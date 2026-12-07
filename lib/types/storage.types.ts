@@ -16,6 +16,8 @@ export interface DraftPhoto {
   id: string;
   /** Local file name inside the drafts sandbox. */
   fileName: string;
+  /** Optional local URI from CameraView for upload upon sync. */
+  localUri?: string;
   mimeType: string;
   bytes: number;
 }
