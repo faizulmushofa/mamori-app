@@ -2,19 +2,18 @@ import React, { createElement, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   Pressable,
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
+import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { createStyles } from '../../styles/map-view.style';
 import { DUPLICATE_RADIUS_METERS } from '../../lib/actions/geo.actions';
-import type { MapViewLBSProps } from './MapViewLBS.types';
+import type { MapViewLBSProps } from '../../lib/types/map.types';
 
 /**
  * Implementasi Web Peta UMM Kampus III (Leaflet + CartoDB Positron Light)
- * Menampilkan batas poligon denah kampus UMM, gedung/titik kumpul, dan radius 10m.
  */
 export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   activeCampus,
@@ -31,6 +30,8 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   onRefreshGPS,
   topInset = 16,
 }) => {
+  const { colors, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [mapLayer, setMapLayer] = useState<'light' | 'osm'>('light');
 
   useEffect(() => {
@@ -57,14 +58,24 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
 
     const tileUrl =
       mapLayer === 'light'
-        ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
+        ? isDark
+          ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+          : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
         : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
     const payload = JSON.stringify({
       center,
       zoom,
+      isDark,
       userCoords,
       boundary: activeCampus.boundary,
+      boundaryStroke: colors.mapBoundaryStroke,
+      userDotColor: colors.mapUserDot,
+      pinBg: colors.primary,
+      pinFg: colors.textInverse,
+      dangerColor: colors.danger,
+      radiusStroke: colors.radiusStroke,
+      radiusFill: colors.radiusCircle,
       landmarks: activeCampus.landmarks,
       radiusMeters: DUPLICATE_RADIUS_METERS,
       incidents: incidents.map((i) => ({
@@ -77,6 +88,14 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
       tileUrl,
     });
 
+    const bgHex = isDark ? '#090D16' : '#F1F5F9';
+    const labelBg = isDark ? 'rgba(17,24,39,0.92)' : 'rgba(255,255,255,0.94)';
+    const labelBorder = isDark ? '#334155' : '#E2E8F0';
+    const labelText = isDark ? '#E2E8F0' : '#475569';
+    const assemblyBg = isDark ? 'rgba(16,185,129,0.2)' : '#ECFDF5';
+    const assemblyBorder = isDark ? 'rgba(52,211,153,0.45)' : '#A7F3D0';
+    const assemblyText = isDark ? '#34D399' : '#059669';
+
     return `<!DOCTYPE html>
 <html>
 <head>
@@ -84,31 +103,31 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: ${bgHex}; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
     .leaflet-control-attribution { font-size: 9px !important; opacity: 0.6; }
     .mamori-pin {
       width: 34px; height: 34px; border-radius: 11px;
-      background: #0F172A; border: 2.5px solid #FFFFFF;
-      box-shadow: 0 4px 10px rgba(15,23,42,0.22);
+      background: ${colors.primary}; border: 2.5px solid ${colors.surface};
+      box-shadow: 0 4px 10px rgba(0,0,0,0.28);
       display: flex; align-items: center; justify-content: center;
-      color: #FFFFFF; font-size: 14px; font-weight: 700;
+      color: ${colors.textInverse}; font-size: 14px; font-weight: 700;
     }
     .mamori-pin.selected {
       width: 40px; height: 40px; border-radius: 13px;
-      background: #DC2626;
+      background: ${colors.danger}; color: #FFFFFF;
     }
     .lm-label {
-      background: rgba(255,255,255,0.92); border: 1px solid #E2E8F0;
+      background: ${labelBg}; border: 1px solid ${labelBorder};
       border-radius: 4px; padding: 2px 6px; font-size: 10px;
-      font-weight: 600; color: #475569; white-space: nowrap;
+      font-weight: 600; color: ${labelText}; white-space: nowrap;
     }
     .lm-label.assembly {
-      background: #ECFDF5; border-color: #A7F3D0; color: #059669;
+      background: ${assemblyBg}; border-color: ${assemblyBorder}; color: ${assemblyText};
     }
     .user-dot {
       width: 14px; height: 14px; border-radius: 50%;
-      background: #2563EB; border: 2.5px solid #FFFFFF;
-      box-shadow: 0 0 0 7px rgba(37,99,235,0.22);
+      background: ${colors.mapUserDot}; border: 2.5px solid #FFFFFF;
+      box-shadow: 0 0 0 7px ${colors.mapUserHalo};
     }
   </style>
 </head>
@@ -123,11 +142,12 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
     if (data.boundary && data.boundary.length >= 3) {
       const latlngs = data.boundary.map(p => [p.latitude, p.longitude]);
       L.polygon(latlngs, {
-        color: '#0F172A',
-        weight: 2,
-        dashArray: '6, 4',
-        fillColor: '#0F172A',
-        fillOpacity: 0.045,
+        color: data.boundaryStroke,
+        weight: 3,
+        opacity: 0.95,
+        dashArray: '8, 5',
+        fillColor: data.boundaryStroke,
+        fillOpacity: data.isDark ? 0.16 : 0.11,
       }).addTo(map);
     }
 
@@ -180,7 +200,7 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   </script>
 </body>
 </html>`;
-  }, [activeCampus, incidents, selectedIncident, userCoords, mapLayer]);
+  }, [activeCampus, incidents, selectedIncident, userCoords, mapLayer, colors, isDark]);
 
   return (
     <View style={styles.container}>
@@ -197,7 +217,6 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
         },
       })}
 
-      {/* Top Floating Bar + Campus Switcher */}
       <View style={[styles.topOverlayWrap, { top: topInset + 6 }]}>
         <View style={styles.topFloatingBar}>
           <View style={styles.statusLeft}>
@@ -273,7 +292,6 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
         </ScrollView>
       </View>
 
-      {/* Right Controls */}
       <View
         style={[
           styles.rightControls,
@@ -310,121 +328,3 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.surfaceSubtle,
-  },
-  topOverlayWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    gap: 8,
-  },
-  topFloatingBar: {
-    marginHorizontal: spacing.md,
-    height: 46,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    ...shadows.sm,
-  },
-  statusLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    flex: 1,
-  },
-  gpsDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusTitle: {
-    fontSize: 13,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-    flexShrink: 1,
-  },
-  simTogglePill: {
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  simTogglePillActive: {
-    backgroundColor: colors.verifiedLight,
-    borderColor: colors.verified,
-  },
-  simToggleText: {
-    fontSize: 11,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  simToggleTextActive: {
-    color: colors.verified,
-  },
-  campusSelectorRow: {
-    paddingHorizontal: spacing.md,
-    gap: 6,
-  },
-  campusChip: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
-  campusChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  campusChipText: {
-    fontSize: 12,
-    fontWeight: typography.weight.semibold,
-    color: colors.textBody,
-  },
-  campusChipTextActive: {
-    color: colors.textInverse,
-  },
-  rightControls: {
-    position: 'absolute',
-    right: spacing.md,
-    gap: 10,
-  },
-  rightControlsLow: {
-    bottom: 76,
-  },
-  rightControlsRaised: {
-    bottom: 248,
-  },
-  circleControlBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...shadows.sm,
-  },
-  circleControlBtnActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  btnPressed: {
-    opacity: 0.8,
-  },
-});

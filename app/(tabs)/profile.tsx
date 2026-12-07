@@ -2,28 +2,40 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   Alert,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, radii, typography } from '../../constants/tokens';
+import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { createStyles } from '../../styles/profile.style';
+import type { ThemePreference } from '../../styles/theme';
 import { useAuth } from '../../hooks/useAuth';
+import { useMamoriStore } from '../../stores/useMamoriStore';
 import {
   checkLocationPermission,
   checkCameraPermission,
 } from '../../lib/actions/permission.actions';
 import { AuthSheet } from '../../components/auth/AuthSheet';
+import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
 
 /**
- * Tab 5: Profil Sivitas & Pengaturan Izin Perangkat (Clean Instagram Profile Layout)
+ * Tab 5: Profil Sivitas, Status Jaringan Realtime, & Simulasi Offline Auto-Sync
  */
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const { colors, themePreference, setThemePreference } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { profile, isAuthenticated, signOut } = useAuth();
+
+  const simulateOffline = useMamoriStore((s) => s.simulateOffline);
+  const isOnline = useMamoriStore((s) => s.isOnline);
+  const upvotedCount = useMamoriStore((s) => Object.keys(s.upvotedIds).length);
+  const draftsCount = useMamoriStore((s) => s.drafts.length);
+  const toggleSimulateOffline = useMamoriStore((s) => s.toggleSimulateOffline);
 
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
   const [cameraPermGranted, setCameraPermGranted] = useState<boolean>(false);
@@ -68,9 +80,9 @@ export default function ProfileScreen() {
       setShowVerifyForm(false);
       Alert.alert(
         'Identitas Terverifikasi',
-        `NIM ${inputNim} berhasil ditautkan ke profil Mamori Anda.`
+        `NIM ${inputNim} berhasil ditautkan ke profil Mamori UMM Anda.`
       );
-    }, 900);
+    }, 800);
   };
 
   const handleSignOut = () => {
@@ -99,16 +111,16 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Top Bar */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
         <Text style={styles.headerTitle}>Profil</Text>
       </View>
+
+      <SyncAndOfflineBanner />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Header Identitas ala Instagram Profile */}
         <View style={styles.profileHero}>
           <View style={styles.heroTopRow}>
             <View style={styles.avatarLarge}>
@@ -117,18 +129,18 @@ export default function ProfileScreen() {
 
             <View style={styles.statsRow}>
               <View style={styles.statCol}>
-                <Text style={styles.statNumber}>{isAuthenticated ? '3' : '0'}</Text>
-                <Text style={styles.statLabel}>Laporan</Text>
+                <Text style={styles.statNumber}>{draftsCount}</Text>
+                <Text style={styles.statLabel}>Draf Lokal</Text>
               </View>
               <View style={styles.statCol}>
-                <Text style={styles.statNumber}>{isAuthenticated ? '12' : '0'}</Text>
+                <Text style={styles.statNumber}>{upvotedCount}</Text>
                 <Text style={styles.statLabel}>Dukungan</Text>
               </View>
               <View style={styles.statCol}>
                 <Text style={styles.statNumber}>
-                  {profile?.isCampusVerified ? 'Resmi' : 'Publik'}
+                  {isOnline ? 'Online' : 'Offline'}
                 </Text>
-                <Text style={styles.statLabel}>Status</Text>
+                <Text style={styles.statLabel}>Jaringan</Text>
               </View>
             </View>
           </View>
@@ -162,7 +174,7 @@ export default function ProfileScreen() {
               onPress={() => setAuthSheetVisible(true)}
             >
               <Text style={styles.primaryProfileBtnText}>
-                Masuk / Daftar Akun Sivitas
+                Masuk / Daftar Akun Sivitas UMM
               </Text>
             </Pressable>
           ) : (
@@ -172,17 +184,16 @@ export default function ProfileScreen() {
                 onPress={() => setShowVerifyForm((prev) => !prev)}
               >
                 <Text style={styles.outlineProfileBtnText}>
-                  {showVerifyForm ? 'Tutup Form Verifikasi' : 'Verifikasi NIM Kampus'}
+                  {showVerifyForm ? 'Tutup Form Verifikasi' : 'Verifikasi NIM UMM'}
                 </Text>
               </Pressable>
             )
           )}
         </View>
 
-        {/* 2. Form Verifikasi NIM (Expandable) */}
         {isAuthenticated && !profile?.isCampusVerified && showVerifyForm && (
           <View style={styles.verifySection}>
-            <Text style={styles.sectionTitle}>Tautkan Identitas Akademik</Text>
+            <Text style={styles.sectionTitle}>Tautkan Identitas Mahasiswa</Text>
             <TextInput
               style={styles.flatInput}
               placeholder="Nomor Induk Mahasiswa (NIM)"
@@ -193,7 +204,7 @@ export default function ProfileScreen() {
             />
             <TextInput
               style={styles.flatInput}
-              placeholder="Email Institusi (@student.ac.id)"
+              placeholder="Email Kampus (@webmail.umm.ac.id)"
               placeholderTextColor={colors.textLight}
               value={inputCampusEmail}
               onChangeText={setInputCampusEmail}
@@ -211,7 +222,86 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* 3. Status Izin Perangkat (Runtime Permissions) */}
+        <View style={styles.listSection}>
+          <Text style={styles.sectionEyebrow}>TAMPILAN & TEMA</Text>
+          <View style={styles.themeSegmentWrap}>
+            {(
+              [
+                { key: 'system', label: 'Sistem', icon: 'phone-portrait-outline' },
+                { key: 'light', label: 'Terang', icon: 'sunny-outline' },
+                { key: 'dark', label: 'Gelap', icon: 'moon-outline' },
+              ] as const satisfies ReadonlyArray<{
+                key: ThemePreference;
+                label: string;
+                icon: 'phone-portrait-outline' | 'sunny-outline' | 'moon-outline';
+              }>
+            ).map((opt) => {
+              const active = themePreference === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Gunakan tema ${opt.label}`}
+                  onPress={() => setThemePreference(opt.key)}
+                  style={({ pressed }) => [
+                    styles.themeChip,
+                    active && styles.themeChipActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={15}
+                    color={active ? colors.textInverse : colors.textBody}
+                  />
+                  <Text
+                    style={[
+                      styles.themeChipText,
+                      active && styles.themeChipTextActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.listSection}>
+          <Text style={styles.sectionEyebrow}>JARINGAN & SINKRONISASI</Text>
+
+          <View style={styles.listRow}>
+            <View style={styles.listRowLeft}>
+              <Ionicons
+                name={simulateOffline ? 'cloud-offline-outline' : 'wifi-outline'}
+                size={20}
+                color={colors.textMain}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.listRowTitle}>
+                  Simulasi Sinyal Terputus (Offline)
+                </Text>
+                <Text style={styles.listRowSub}>
+                  Saat dimatikan kembali ke Online, draf offline akan otomatis
+                  diunggah di background dengan banner progres
+                </Text>
+              </View>
+            </View>
+            <Switch
+              value={simulateOffline}
+              onValueChange={() =>
+                toggleSimulateOffline({
+                  canAutoSync: isAuthenticated,
+                  reporterName: profile?.name,
+                })
+              }
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={colors.textOnAccent}
+            />
+          </View>
+        </View>
+
         <View style={styles.listSection}>
           <Text style={styles.sectionEyebrow}>IZIN PERANGKAT</Text>
 
@@ -221,7 +311,7 @@ export default function ProfileScreen() {
               <View>
                 <Text style={styles.listRowTitle}>Lokasi Presisi (LBS)</Text>
                 <Text style={styles.listRowSub}>
-                  Kalkulasi jarak Haversine & radius duplikat 25m
+                  Poligon denah UMM Kampus 3 & radius duplikat 10m
                 </Text>
               </View>
             </View>
@@ -275,7 +365,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* 4. Sesi Akun */}
         {isAuthenticated && (
           <View style={styles.listSection}>
             <Text style={styles.sectionEyebrow}>SESI AKUN</Text>
@@ -298,186 +387,8 @@ export default function ProfileScreen() {
         visible={authSheetVisible}
         onClose={() => setAuthSheetVisible(false)}
         title="Masuk ke Mamori"
-        subtitle="Gunakan akun Google atau email kampus Anda untuk melaporkan temuan dan memantau tindak lanjut."
+        subtitle="Gunakan akun Google atau email sivitas UMM untuk melaporkan temuan dan memantau tindak lanjut."
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surface,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    letterSpacing: -0.5,
-  },
-  scrollContent: {
-    paddingBottom: 40,
-  },
-  profileHero: {
-    padding: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  avatarLarge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarLargeText: {
-    fontSize: 22,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  statsRow: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginLeft: spacing.lg,
-  },
-  statCol: {
-    alignItems: 'center',
-  },
-  statNumber: {
-    fontSize: 17,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  bioBlock: {
-    marginBottom: 14,
-  },
-  nameLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  userName: {
-    fontSize: 16,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  userHandle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  primaryProfileBtn: {
-    height: 40,
-    borderRadius: radii.sm,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  primaryProfileBtnText: {
-    fontSize: 13.5,
-    fontWeight: typography.weight.semibold,
-    color: colors.textInverse,
-  },
-  outlineProfileBtn: {
-    height: 40,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.borderDark,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  outlineProfileBtnText: {
-    fontSize: 13.5,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  verifySection: {
-    padding: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.surfaceSubtle,
-    gap: 10,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    marginBottom: 2,
-  },
-  flatInput: {
-    height: 42,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    color: colors.textMain,
-  },
-  listSection: {
-    paddingTop: 18,
-  },
-  sectionEyebrow: {
-    fontSize: 11,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMuted,
-    letterSpacing: 0.6,
-    paddingHorizontal: spacing.lg,
-    marginBottom: 6,
-  },
-  listRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
-  listRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-    paddingRight: 12,
-  },
-  listRowTitle: {
-    fontSize: 14,
-    fontWeight: typography.weight.medium,
-    color: colors.textMain,
-  },
-  listRowSub: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 1,
-  },
-  permStatusText: {
-    fontSize: 12.5,
-    fontWeight: typography.weight.semibold,
-  },
-  pressed: {
-    opacity: 0.75,
-  },
-});

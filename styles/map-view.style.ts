@@ -1,0 +1,208 @@
+import { StyleSheet } from 'react-native';
+import { radii, shadows, spacing, typography, type ThemeColors } from './theme';
+
+export const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.surfaceSubtle,
+  },
+  topOverlayWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    gap: 8,
+  },
+  topFloatingBar: {
+    marginHorizontal: spacing.md,
+    height: 46,
+    backgroundColor: colors.floatingSurface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    ...shadows.sm,
+  },
+  statusLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
+  gpsDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  statusTitle: {
+    fontSize: 13,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+    flexShrink: 1,
+  },
+  simTogglePill: {
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  simTogglePillActive: {
+    backgroundColor: colors.verifiedLight,
+    borderColor: colors.verified,
+  },
+  simToggleText: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  simToggleTextActive: {
+    color: colors.verified,
+  },
+  campusSelectorRow: {
+    paddingHorizontal: spacing.md,
+    gap: 6,
+  },
+  campusChip: {
+    backgroundColor: colors.floatingSurface,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.sm,
+  },
+  campusChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  campusChipText: {
+    fontSize: 12,
+    fontWeight: typography.weight.semibold,
+    color: colors.textBody,
+  },
+  campusChipTextActive: {
+    color: colors.textInverse,
+  },
+  landmarkTag: {
+    backgroundColor: colors.floatingSurface,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: radii.xs,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  landmarkAssemblyTag: {
+    backgroundColor: colors.successLight,
+    borderColor: colors.successBorder,
+  },
+  landmarkTagText: {
+    fontSize: 9.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.secondary,
+  },
+  landmarkAssemblyText: {
+    color: colors.success,
+  },
+  simUserOuter: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.mapUserHalo,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  simUserDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.mapUserDot,
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
+  markerWrapper: {
+    alignItems: 'center',
+  },
+  radiusTag: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    marginBottom: 4,
+  },
+  radiusTagText: {
+    fontSize: 10,
+    fontWeight: typography.weight.bold,
+    color: colors.danger,
+  },
+  markerPin: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: colors.surface,
+    ...shadows.md,
+  },
+  markerPinDefault: {
+    backgroundColor: colors.primary,
+  },
+  markerPinSelected: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: colors.danger,
+    borderWidth: 2.5,
+  },
+  markerTip: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    marginTop: -1,
+  },
+  rightControls: {
+    position: 'absolute',
+    right: spacing.md,
+    gap: 10,
+  },
+  rightControlsLow: {
+    bottom: 76,
+  },
+  rightControlsRaised: {
+    bottom: 248,
+  },
+  circleControlBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...shadows.sm,
+  },
+  circleControlBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  btnPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.96 }],
+  },
+  });

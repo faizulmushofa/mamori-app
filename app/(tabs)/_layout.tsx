@@ -1,13 +1,16 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { View, StyleSheet, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radii } from '../../constants/tokens';
+import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { createStyles } from '../../styles/tabs.style';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 8);
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Tabs
@@ -25,7 +28,6 @@ export default function TabLayout() {
         ],
       }}
     >
-      {/* Tab 1: Feed Utama (Instagram x Quora) */}
       <Tabs.Screen
         name="index"
         options={{
@@ -40,7 +42,6 @@ export default function TabLayout() {
         }}
       />
 
-      {/* Tab 2: Peta LBS Kampus Full-Screen */}
       <Tabs.Screen
         name="map"
         options={{
@@ -55,7 +56,6 @@ export default function TabLayout() {
         }}
       />
 
-      {/* Tab 3: Tombol Buat Laporan (+) Minimalis ala Instagram/Threads */}
       <Tabs.Screen
         name="report"
         options={{
@@ -78,7 +78,6 @@ export default function TabLayout() {
         }}
       />
 
-      {/* Tab 4: Laporan Saya & Draf Offline */}
       <Tabs.Screen
         name="my-reports"
         options={{
@@ -93,7 +92,6 @@ export default function TabLayout() {
         }}
       />
 
-      {/* Tab 5: Profil & Verifikasi Kampus */}
       <Tabs.Screen
         name="profile"
         options={{
@@ -110,31 +108,3 @@ export default function TabLayout() {
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  tabBar: {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.hairline,
-    borderTopWidth: 1,
-    paddingTop: 6,
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  createButtonWrapper: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  createButtonBox: {
-    width: 42,
-    height: 34,
-    borderRadius: radii.md,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  buttonPressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.96 }],
-  },
-});

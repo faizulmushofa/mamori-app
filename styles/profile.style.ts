@@ -1,0 +1,215 @@
+import { StyleSheet } from 'react-native';
+import { radii, spacing, typography, type ThemeColors } from './theme';
+
+export const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  header: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.surface,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+    letterSpacing: -0.5,
+  },
+  scrollContent: {
+    paddingBottom: 40,
+  },
+  profileHero: {
+    padding: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  avatarLarge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarLargeText: {
+    fontSize: 22,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+  },
+  statsRow: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginLeft: spacing.lg,
+  },
+  statCol: {
+    alignItems: 'center',
+  },
+  statNumber: {
+    fontSize: 17,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+  },
+  statLabel: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  bioBlock: {
+    marginBottom: 14,
+  },
+  nameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  userName: {
+    fontSize: 16,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+  },
+  userHandle: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  primaryProfileBtn: {
+    height: 40,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  primaryProfileBtnText: {
+    fontSize: 13.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textInverse,
+  },
+  outlineProfileBtn: {
+    height: 40,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderDark,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  outlineProfileBtnText: {
+    fontSize: 13.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  verifySection: {
+    padding: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.surfaceSubtle,
+    gap: 10,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+    marginBottom: 2,
+  },
+  flatInput: {
+    height: 42,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: colors.textMain,
+  },
+  listSection: {
+    paddingTop: 18,
+  },
+  sectionEyebrow: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMuted,
+    letterSpacing: 0.6,
+    paddingHorizontal: spacing.lg,
+    marginBottom: 6,
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  listRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    paddingRight: 12,
+  },
+  listRowTitle: {
+    fontSize: 14,
+    fontWeight: typography.weight.medium,
+    color: colors.textMain,
+  },
+  listRowSub: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 1,
+    lineHeight: 16,
+  },
+  permStatusText: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.semibold,
+  },
+  themeSegmentWrap: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  themeChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 36,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    gap: 6,
+  },
+  themeChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  themeChipText: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.medium,
+    color: colors.textBody,
+  },
+  themeChipTextActive: {
+    color: colors.textInverse,
+    fontWeight: typography.weight.semibold,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  });
