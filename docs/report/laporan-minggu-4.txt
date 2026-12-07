@@ -1,0 +1,156 @@
+================================================================================
+LAPORAN PROGRES MINGGU KE-4 (PERTEMUAN 12 — MILESTONE 4)
+PROYEK TUGAS BESAR PEMROGRAMAN MOBILE: MAMORI
+================================================================================
+
+Tanggal Laporan : 7 Desember 2026
+Topik Proyek    : SDG 11 — Civic Infrastructure & Campus Disaster Mitigation
+Studi Kasus     : Universitas Muhammadiyah Malang (UMM) Kampus III, II, & I
+Branch Git      : feat/milestone-4
+Target Silabus  : Sub-CPMK 10 — Advanced UI Polish, Animations, & Responsiveness
+
+--------------------------------------------------------------------------------
+1. RINGKASAN CAPAIAN MINGGU KE-4
+--------------------------------------------------------------------------------
+Pada minggu ke-4 pengerjaan proyek (Pertemuan 12 / Milestone 4), seluruh luaran
+wajib silabus beserta perbaikan uji langsung di perangkat (Expo Go) telah
+diselesaikan dan diverifikasi, mencakup:
+- Tata letak Flexbox responsif dinamis berbasis `useWindowDimensions()` untuk
+  ponsel portrait, ponsel landscape, dan tablet/layar lebar dengan mempertahankan
+  kolom feed 1 kolom terpusat ala Instagram (`maxWidth: 560dp`).
+- Dukungan penuh rotasi layar (`"orientation": "default"` pada `app.json`) serta
+  adaptasi khusus mode landscape (strip kategori chip ringkas yang ikut bergulir
+  pada `ListHeaderComponent`, navbar bawah ringkas, dan tinggi media eksplisit
+  anti-terpotong).
+- Komponen Skeleton Loader berbasis animasi denyut opacity UI-thread (`withRepeat`,
+  `withSequence`, `withTiming`, dan cleanup `cancelAnimation`) tanpa efek shimmer.
+- Mikro-interaksi 60 FPS menggunakan `react-native-reanimated` (`4.7.1`) dan
+  `react-native-worklets` (`0.13.0`) pada tombol konfirmasi "Masih ada", tombol
+  shutter kamera, banner status jaringan, dan floating card ringkasan peta.
+- Perbaikan perangkat nyata di Expo Go: perbaikan artefak kotak hitam &
+  ketepatan anchor pin Google Maps (`MapViewLBS`), pengaktifan lampu LED
+  torch/flash kamera (`enableTorch` & mode `'screen'`), serta sinkronisasi
+  navigasi dua arah Peta <-> Feed langsung menuju postingan yang diklik.
+- Audit menyeluruh `KeyboardAvoidingView` pada form `profile.tsx` dan atribut
+  aksesibilitas (`accessibilityRole`, `accessibilityLabel`, `accessibilityState`).
+
+--------------------------------------------------------------------------------
+2. KESESUAIAN DENGAN DOKUMEN SPESIFIKASI & PRD
+--------------------------------------------------------------------------------
+1) Panduan §4 (Pertemuan 12 / Sub-CPMK 10):
+   - Tata letak Flexbox responsif & adaptasi rotasi/tablet          : TERPENUHI
+   - Animasi & transisi berkinerja 60 FPS (`react-native-reanimated`): TERPENUHI
+   - Skeleton Loaders selama pemuatan awal & daftar draf             : TERPENUHI
+   - Penanganan KeyboardAvoidingView & standar aksesibilitas UI      : TERPENUHI
+2) PRD §10 & Kebutuhan Tambahan Perangkat (Expo Go):
+   - Layout 1 kolom terpusat ala Instagram pada layar lebar (`560dp`): TERPENUHI
+   - Animasi Skeleton opacity pulse non-shimmer di UI-thread         : TERPENUHI
+   - Navigasi dua arah Peta -> Postingan Feed yang tepat & tersorot  : TERPENUHI
+   - Kontrol Torch/Flash kamera (`enableTorch`) + fokus tab aman     : TERPENUHI
+   - Pin & label peta presisi bebas artefak bitmap Android Maps      : TERPENUHI
+
+--------------------------------------------------------------------------------
+3. RINCIAN PEKERJAAN TEKNIS YANG TELAH DISELESAIKAN
+--------------------------------------------------------------------------------
+
+A. Tata Letak Responsif & Adaptasi Rotasi / Tablet (`useWindowDimensions`)
+   File terkait:
+   - app.json
+   - lib/actions/responsive.actions.ts
+   - hooks/useResponsiveLayout.ts
+   - app/(tabs)/_layout.tsx
+   - app/(tabs)/index.tsx
+   - app/(tabs)/map.tsx
+   - app/(tabs)/my-reports.tsx
+   - app/(tabs)/profile.tsx
+   - app/(tabs)/report.tsx
+   - app/(auth)/login.tsx
+   - app/(auth)/register.tsx
+   - components/auth/AuthSheet.tsx
+   - components/map/DuplicateDetectionModal.tsx
+   - components/map/MapViewLBS.tsx & MapViewLBS.web.tsx
+   - styles/feed.style.ts & styles/incident-card.style.ts
+
+   Hasil pekerjaan:
+   1) Membuka orientasi aplikasi di `app.json` menjadi `"default"` agar UI dapat
+      beradaptasi mulus pada mode Portrait maupun Landscape di HP dan Tablet.
+   2) Membangun utilitas murni `computeResponsiveMetrics(width, height)` serta hook
+      `useResponsiveLayout()` untuk memusatkan feed (`FEED_INSTAGRAM_MAX_WIDTH =
+      560`), menyesuaikan lebar form autentikasi (`authMaxWidth`), lebar modal/
+      bottom sheet (`modalMaxWidth`, `mapSheetMaxWidth`), serta posisi kontrol
+      kanan peta (`mapControlsRaisedBottom`).
+   3) Mengatasi masalah feed & foto tertutup strip kategori dan navbar pada mode
+      rotasi landscape (`isCompactHeight`, tinggi < 560dp):
+      - Mengubah strip kategori menjadi baris chip horizontal ringkas (`compactCatChip`)
+        dan memindahkan header feed ke `FlatList.ListHeaderComponent` agar ikut
+        tergulir keluar layar saat membaca postingan.
+      - Menyesuaikan proporsi `mediaFrame` saat landscape dengan `overflow: 'hidden'`
+        serta tinggi eksplisit `heroMediaMaxHeight` tanpa konflik `aspectRatio`.
+      - Meringkas tinggi bottom tab bar menjadi `42dp + safeInset` serta memberi
+        padding horizontal agar ikon tab sejajar kolom 560dp dan aman dari notch.
+
+B. Skeleton Loader Non-Shimmer & Mikro-Interaksi 60 FPS (Reanimated)
+   File terkait:
+   - package.json & package-lock.json
+   - styles/skeleton.style.ts
+   - components/common/SkeletonLoader.tsx
+   - components/feed/IncidentFeedCard.tsx
+   - components/common/SyncAndOfflineBanner.tsx
+   - components/map/IncidentSummaryCard.tsx
+   - app/(tabs)/report.tsx
+   - app/(tabs)/my-reports.tsx
+
+   Hasil pekerjaan:
+   1) Memasang `react-native-reanimated` (`4.7.1`) dan `react-native-worklets`
+      (`0.13.0`) sesuai kompatibilitas Expo SDK 58 / Expo Go.
+   2) Membangun `SkeletonPulseBox`, `FeedSkeletonList`, dan `ReportSkeletonList`
+      dengan animasi denyut opacity UI-thread (`0.42 <-> 0.86`) menggunakan
+      `withRepeat`, `withSequence`, `withTiming`, serta cleanup `cancelAnimation`
+      saat unmount (tanpa shimmer).
+   3) Menambahkan animasi spring scale pada tombol konfirmasi "Masih ada" di
+      `IncidentFeedCard`, animasi spring tombol shutter & transisi komposer `FadeIn`
+      di `report.tsx`, transisi `FadeInUp`/`FadeOutUp` pada `SyncAndOfflineBanner`,
+      dan transisi `SlideInDown`/`FadeOutDown` pada `IncidentSummaryCard`.
+
+C. Perbaikan Peta, Flash Kamera, Navigasi Postingan, & Audit UX
+   File terkait:
+   - components/map/MapViewLBS.tsx & styles/map-view.style.ts
+   - app/(tabs)/map.tsx
+   - app/(tabs)/index.tsx
+   - app/(tabs)/report.tsx
+   - app/(tabs)/profile.tsx
+
+   Hasil pekerjaan:
+   1) Menghilangkan artefak kotak hitam & ketidaksesuaian posisi pin peta pada
+      Android Maps dengan mengganti warna semi-transparan/shadow/segitiga CSS
+      di dalam `Marker` menjadi pin solid `44x50` ber-anchor `(0.5, 1)`, teks
+      landmark opaque ber-`allowFontScaling={false}`, `collapsable={false}`, dan
+      `trackMarkerChanges` bertahap sebelum pembekuan `tracksViewChanges`.
+   2) Mengaktifkan lampu LED flash/torch langsung di pratinjau kamera melalui
+      `enableTorch` (kamera belakang) dan `flash="screen"` (kamera depan)
+      dengan manajemen fokus tab via `useFocusEffect` agar kamera & torch mati
+      otomatis saat berpindah tab atau masuk form komposer.
+   3) Menghubungkan tombol "Lihat Postingan" pada ringkasan peta agar mengirim
+      `incidentId` & `focusTs`, mereset filter yang menghalangi bila perlu
+      (`lastHandledFocusKeyRef`), menggulir `FlatList` langsung ke kartu terkait,
+      serta memberi sorotan visual sementara (`isHighlighted`).
+   4) Menambahkan `KeyboardAvoidingView` pada form verifikasi NIM di `profile.tsx`
+      serta melengkapi `accessibilityRole`, `accessibilityLabel`, dan
+      `accessibilityState` di seluruh tab, tombol aksi, modal, dan switch utama.
+
+--------------------------------------------------------------------------------
+4. HASIL PENGUJIAN & VERIFIKASI KODE
+--------------------------------------------------------------------------------
+Seluruh pemeriksaan tipe statis dan unit testing telah dijalankan setelah
+perubahan terakhir:
+
+- Pemeriksaan Tipe Aplikasi (npx tsc --noEmit)        : LULUS (0 error)
+- Pemeriksaan Tipe Pengujian (npm run typecheck:test) : LULUS (0 error)
+- Eksekusi Unit Testing (npm test)                    : LULUS (67/67 tes, 20 suite)
+  Tambahan cakupan pengujian baru:
+  - tests/responsive.test.ts (4 skenario, 1 suite):
+    Memvalidasi `computeResponsiveMetrics` pada ponsel portrait (`390x844`),
+    ponsel ringkas (`360x740` & clamped fallback), rotasi landscape ponsel
+    (`844x390` dengan `isCompactHeight: true` & tinggi media adaptif), serta
+    tablet (`1024x768` dengan lebar feed terpusat 1 kolom `560dp`).
+================================================================================
