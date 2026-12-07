@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/map-view.style';
 import { DUPLICATE_RADIUS_METERS } from '../../lib/actions/geo.actions';
 import type { MapViewLBSProps } from '../../lib/types/map.types';
@@ -32,6 +33,7 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { mapControlsRaisedBottom } = useResponsiveLayout();
   const [mapLayer, setMapLayer] = useState<'light' | 'osm'>('light');
 
   useEffect(() => {
@@ -295,10 +297,14 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
       <View
         style={[
           styles.rightControls,
-          selectedIncident ? styles.rightControlsRaised : styles.rightControlsLow,
+          selectedIncident
+            ? { bottom: mapControlsRaisedBottom }
+            : styles.rightControlsLow,
         ]}
       >
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Fokus ke denah kampus"
           style={({ pressed }) => [
             styles.circleControlBtn,
             pressed && styles.btnPressed,
@@ -309,6 +315,8 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
         </Pressable>
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ubah lapisan peta"
           style={({ pressed }) => [
             styles.circleControlBtn,
             mapLayer === 'osm' && styles.circleControlBtnActive,

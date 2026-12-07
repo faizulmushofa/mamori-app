@@ -11,10 +11,11 @@ import {
   ActivityIndicator,
   Switch,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/feed.style';
 import {
   CATEGORY_METADATA,
@@ -38,6 +39,7 @@ import {
 import { IncidentFeedCard } from '../../components/feed/IncidentFeedCard';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
+import { FeedSkeletonList } from '../../components/common/SkeletonLoader';
 
 const FILTER_OPTIONS: Array<{ key: 'all' | IncidentCategory; label: string }> = [
   { key: 'all', label: 'Semua Laporan' },
@@ -78,9 +80,14 @@ const STATUS_FILTERS: Array<{ key: FeedStatusFilter; label: string }> = [
  */
 export default function FeedScreen() {
   const router = useRouter();
+  const { incidentId: targetIncidentId, focusTs } = useLocalSearchParams<{
+    incidentId?: string;
+    focusTs?: string;
+  }>();
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { feedMaxWidth, modalMaxWidth, isCompactHeight } = useResponsiveLayout();
   const { coords, getDistanceTo } = useLocationTracking();
   const { isAuthenticated } = useAuth();
 
@@ -105,7 +112,15 @@ export default function FeedScreen() {
   const [filterSheetVisible, setFilterSheetVisible] = useState<boolean>(false);
   const [detailIncident, setDetailIncident] = useState<IncidentItem | null>(null);
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
+  const [highlightedIncidentId, setHighlightedIncidentId] = useState<string | null>(
+    null
+  );
 
+  const flatListRef = useRef<FlatList<IncidentItem> | null>(null);
+  const pendingScrollIdRef = useRef<string | null>(null);
+  const lastHandledFocusKeyRef = useRef<string | null>(null);
+  const displayedIncidentsRef = useRef<IncidentItem[]>(displayedIncidents);
+  displayedIncidentsRef.current = displayedIncidents;
   const pipelineRef = useRef<ReturnType<typeof createIncidentSearchPipeline> | null>(null);
 
   useEffect(() => {
@@ -210,11 +225,60 @@ export default function FeedScreen() {
     [isAuthenticated, toggleUpvote]
   );
 
+  useEffect(() => {
+    if (!targetIncidentId) return;
+    const focusKey = `${targetIncidentId}:${focusTs ?? ''}`;
+    if (lastHandledFocusKeyRef.current === focusKey) return;
+
+    const targetExists = incidents.some((item) => item.id === targetIncidentId);
+    if (!targetExists) return;
+
+    lastHandledFocusKeyRef.current = focusKey;
+    pendingScrollIdRef.current = targetIncidentId;
+
+    const isCurrentlyVisible = displayedIncidentsRef.current.some(
+      (item) => item.id === targetIncidentId
+    );
+    if (!isCurrentlyVisible) {
+      resetAllFilters();
+      setSearchText('');
+      pipelineRef.current?.setQuery('');
+    }
+  }, [targetIncidentId, focusTs, incidents, resetAllFilters]);
+
+  useEffect(() => {
+    const pendingId = pendingScrollIdRef.current;
+    if (!pendingId) return;
+
+    const index = displayedIncidents.findIndex((item) => item.id === pendingId);
+    if (index === -1) return;
+
+    pendingScrollIdRef.current = null;
+    setHighlightedIncidentId(pendingId);
+
+    const scrollTimer = setTimeout(() => {
+      flatListRef.current?.scrollToIndex({
+        index,
+        animated: true,
+        viewPosition: 0.08,
+      });
+    }, 120);
+
+    const highlightTimer = setTimeout(() => {
+      setHighlightedIncidentId((curr) => (curr === pendingId ? null : curr));
+    }, 2400);
+
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(highlightTimer);
+    };
+  }, [displayedIncidents, focusTs]);
+
   const handleOpenMap = useCallback(
     (incident: IncidentItem) => {
       router.push({
         pathname: '/(tabs)/map',
-        params: { incidentId: incident.id },
+        params: { incidentId: incident.id, focusTs: String(Date.now()) },
       });
     },
     [router]
@@ -232,18 +296,30 @@ export default function FeedScreen() {
           incident={item}
           distanceMeters={campusDistance}
           hasUpvoted={isUpvoted}
+          isHighlighted={highlightedIncidentId === item.id}
           onUpvote={handleUpvote}
           onOpenMap={handleOpenMap}
           onPressDetails={setDetailIncident}
         />
       );
     },
-    [getDistanceTo, upvotedIds, handleUpvote, handleOpenMap]
+    [getDistanceTo, upvotedIds, highlightedIncidentId, handleUpvote, handleOpenMap]
   );
 
-  return (
-    <View style={styles.container}>
-      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
+  const feedHeaderChrome = (
+    <>
+      <View
+        style={[
+          styles.topBar,
+          {
+            paddingTop: isCompactHeight ? 6 : Math.max(insets.top, 12) + 4,
+            paddingBottom: isCompactHeight ? 6 : 10,
+            maxWidth: feedMaxWidth,
+            width: '100%',
+            alignSelf: 'center',
+          },
+        ]}
+      >
         <Text style={styles.wordmark}>Mamori</Text>
 
         <View style={styles.topActions}>
@@ -286,7 +362,12 @@ export default function FeedScreen() {
       </View>
 
       {searchOpen && (
-        <View style={styles.searchBarRow}>
+        <View
+          style={[
+            styles.searchBarRow,
+            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          ]}
+        >
           <Ionicons name="search-outline" size={17} color={colors.textMuted} />
           <TextInput
             autoFocus
@@ -301,7 +382,12 @@ export default function FeedScreen() {
           {isSearching ? (
             <ActivityIndicator size="small" color={colors.primary} />
           ) : searchText.length > 0 ? (
-            <Pressable hitSlop={8} onPress={() => handleSearchChange('')}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Hapus teks pencarian"
+              hitSlop={8}
+              onPress={() => handleSearchChange('')}
+            >
               <Ionicons name="close-circle" size={17} color={colors.textLight} />
             </Pressable>
           ) : null}
@@ -310,65 +396,136 @@ export default function FeedScreen() {
 
       <SyncAndOfflineBanner />
 
-      <View style={styles.storyStrip}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.storyStripContent}
+      {isCompactHeight ? (
+        <View
+          style={[
+            styles.compactCatStrip,
+            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          ]}
         >
-          {FILTER_OPTIONS.map((opt) => {
-            const active = selectedCategory === opt.key;
-            const iconName =
-              opt.key === 'all'
-                ? 'apps-outline'
-                : (CATEGORY_METADATA[opt.key].icon as any);
-            const shortTitle =
-              opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
-            return (
-              <Pressable
-                key={opt.key}
-                accessibilityRole="button"
-                accessibilityLabel={`Filter ${shortTitle}`}
-                onPress={() => setSelectedCategory(opt.key)}
-                style={({ pressed }) => [
-                  styles.storyItem,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View
-                  style={[styles.storyRing, active && styles.storyRingActive]}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.compactCatContent}
+          >
+            {FILTER_OPTIONS.map((opt) => {
+              const active = selectedCategory === opt.key;
+              const iconName =
+                opt.key === 'all'
+                  ? 'apps-outline'
+                  : (CATEGORY_METADATA[opt.key].icon as any);
+              const shortTitle =
+                opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
+              return (
+                <Pressable
+                  key={opt.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter ${shortTitle}`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setSelectedCategory(opt.key)}
+                  style={({ pressed }) => [
+                    styles.compactCatChip,
+                    active && styles.compactCatChipActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name={iconName}
+                    size={14}
+                    color={active ? colors.verified : colors.textMain}
+                  />
+                  <Text
+                    style={[
+                      styles.compactCatText,
+                      active && styles.compactCatTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {shortTitle}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.storyStrip,
+            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          ]}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.storyStripContent}
+          >
+            {FILTER_OPTIONS.map((opt) => {
+              const active = selectedCategory === opt.key;
+              const iconName =
+                opt.key === 'all'
+                  ? 'apps-outline'
+                  : (CATEGORY_METADATA[opt.key].icon as any);
+              const shortTitle =
+                opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
+              return (
+                <Pressable
+                  key={opt.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter ${shortTitle}`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setSelectedCategory(opt.key)}
+                  style={({ pressed }) => [
+                    styles.storyItem,
+                    pressed && styles.pressed,
+                  ]}
                 >
                   <View
-                    style={[
-                      styles.storyInner,
-                      active && styles.storyInnerActive,
-                    ]}
+                    style={[styles.storyRing, active && styles.storyRingActive]}
                   >
-                    <Ionicons
-                      name={iconName}
-                      size={21}
-                      color={active ? colors.verified : colors.textMain}
-                    />
+                    <View
+                      style={[
+                        styles.storyInner,
+                        active && styles.storyInnerActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name={iconName}
+                        size={21}
+                        color={active ? colors.verified : colors.textMain}
+                      />
+                    </View>
                   </View>
-                </View>
-                <Text
-                  style={[
-                    styles.storyLabel,
-                    active && styles.storyLabelActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {shortTitle}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+                  <Text
+                    style={[
+                      styles.storyLabel,
+                      active && styles.storyLabelActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {shortTitle}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
-      <View style={styles.switcherRow}>
+      <View
+        style={[
+          styles.switcherRow,
+          { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+        ]}
+      >
         <Pressable
-          style={styles.switcherTab}
+          accessibilityRole="tab"
+          accessibilityLabel="Lini masa Untuk Anda"
+          accessibilityState={{ selected: feedMode === 'for_you' }}
+          style={[
+            styles.switcherTab,
+            isCompactHeight && { paddingVertical: 8 },
+          ]}
           onPress={() => {
             setFeedMode('for_you');
             if (sortOption === 'nearby') setSortOption('newest');
@@ -386,7 +543,13 @@ export default function FeedScreen() {
         </Pressable>
 
         <Pressable
-          style={styles.switcherTab}
+          accessibilityRole="tab"
+          accessibilityLabel="Lini masa Terdekat"
+          accessibilityState={{ selected: feedMode === 'nearby' }}
+          style={[
+            styles.switcherTab,
+            isCompactHeight && { paddingVertical: 8 },
+          ]}
           onPress={() => {
             setFeedMode('nearby');
             setSortOption('nearby');
@@ -405,7 +568,12 @@ export default function FeedScreen() {
       </View>
 
       {hasAnyActiveFilter && (
-        <View style={styles.activeFilterBanner}>
+        <View
+          style={[
+            styles.activeFilterBanner,
+            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          ]}
+        >
           <Text style={styles.activeFilterText} numberOfLines={1}>
             {[
               selectedCategory !== 'all'
@@ -425,24 +593,53 @@ export default function FeedScreen() {
               .filter(Boolean)
               .join(' • ')}
           </Text>
-          <Pressable onPress={resetAllFilters} hitSlop={8}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Reset semua filter dan pengurutan"
+            onPress={resetAllFilters}
+            hitSlop={8}
+          >
             <Text style={styles.resetFilterText}>Reset</Text>
           </Pressable>
         </View>
       )}
+    </>
+  );
+
+  return (
+    <View style={[styles.container, isCompactHeight && { paddingTop: insets.top }]}>
+      {!isCompactHeight && feedHeaderChrome}
 
       {isLoadingFeed && displayedIncidents.length === 0 ? (
-        <View style={styles.emptyState}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.emptyTitle}>Memuat lini masa kampus...</Text>
-        </View>
+        isCompactHeight ? (
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {feedHeaderChrome}
+            <FeedSkeletonList count={2} />
+          </ScrollView>
+        ) : (
+          <FeedSkeletonList count={2} />
+        )
       ) : (
         <FlatList
+          ref={flatListRef}
           data={displayedIncidents}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          ListHeaderComponent={isCompactHeight ? feedHeaderChrome : undefined}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.feedContent}
           showsVerticalScrollIndicator={false}
+          onScrollToIndexFailed={(info) => {
+            const offset = info.averageItemLength * info.index;
+            flatListRef.current?.scrollToOffset({ offset, animated: false });
+            setTimeout(() => {
+              flatListRef.current?.scrollToIndex({
+                index: info.index,
+                animated: true,
+                viewPosition: 0.08,
+              });
+            }, 80);
+          }}
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
@@ -498,7 +695,17 @@ export default function FeedScreen() {
             style={styles.sheetBackdrop}
             onPress={() => setFilterSheetVisible(false)}
           />
-          <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+          <View
+            style={[
+              styles.sheetCard,
+              {
+                paddingBottom: Math.max(insets.bottom, 20),
+                maxWidth: modalMaxWidth,
+                width: '100%',
+                alignSelf: 'center',
+              },
+            ]}
+          >
             <View style={styles.sheetHandle} />
             <View style={styles.sheetHeaderRow}>
               <Text style={styles.sheetTitle}>Urutkan & Saring Laporan</Text>
@@ -641,7 +848,12 @@ export default function FeedScreen() {
             <View
               style={[
                 styles.detailSheetCard,
-                { paddingBottom: Math.max(insets.bottom, 20) },
+                {
+                  paddingBottom: Math.max(insets.bottom, 20),
+                  maxWidth: modalMaxWidth,
+                  width: '100%',
+                  alignSelf: 'center',
+                },
               ]}
             >
               <View style={styles.sheetHandle} />

@@ -4,6 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/map.style';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
 import { useMamoriStore } from '../../stores/useMamoriStore';
@@ -30,8 +31,12 @@ export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { mapSheetMaxWidth, isLandscape, isTablet } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
-  const { incidentId } = useLocalSearchParams<{ incidentId?: string }>();
+  const { incidentId, focusTs } = useLocalSearchParams<{
+    incidentId?: string;
+    focusTs?: string;
+  }>();
 
   const {
     coords,
@@ -93,7 +98,7 @@ export default function MapScreen() {
         setSelectedIncidentId(target.id);
       }
     }
-  }, [incidentId, incidents, setActiveCampus]);
+  }, [incidentId, focusTs, incidents, setActiveCampus]);
 
   const handleSelectCampus = useCallback(
     (campus: CampusZone) => {
@@ -198,18 +203,40 @@ export default function MapScreen() {
       />
 
       {selectedIncident ? (
-        <View style={styles.bottomSheetOverlay}>
+        <View
+          style={[
+            styles.bottomSheetOverlay,
+            {
+              maxWidth: mapSheetMaxWidth,
+              right: isLandscape || isTablet ? undefined : 12,
+              width: isLandscape || isTablet ? mapSheetMaxWidth : undefined,
+            },
+          ]}
+        >
           <IncidentSummaryCard
             incident={selectedIncident}
             userCoords={effectiveCoords}
             haversineDistance={selectedDistance}
             onCheckDuplicate={handleCheckDuplicate}
             onClose={() => setSelectedIncidentId(null)}
-            onViewDetails={() => router.push('/(tabs)')}
+            onViewDetails={(inc) =>
+              router.push({
+                pathname: '/(tabs)',
+                params: { incidentId: inc.id, focusTs: String(Date.now()) },
+              })
+            }
           />
         </View>
       ) : (
-        <View style={styles.bottomHintPill}>
+        <View
+          style={[
+            styles.bottomHintPill,
+            {
+              maxWidth: mapSheetMaxWidth,
+              alignSelf: 'center',
+            },
+          ]}
+        >
           <Ionicons name="radio-button-on" size={14} color={colors.primary} />
           <Text style={styles.bottomHintText}>
             Ketuk pin di denah {activeCampus.shortName} untuk cek radius{' '}

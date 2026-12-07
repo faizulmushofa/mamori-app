@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,16 +13,24 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   CameraView,
   useCameraPermissions,
   type CameraType,
   type FlashMode,
 } from 'expo-camera';
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/report.style';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
 import { useAuth } from '../../hooks/useAuth';
@@ -72,6 +80,15 @@ export default function ReportScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const {
+    feedMaxWidth,
+    heroMediaMaxHeight,
+    isLandscape,
+  } = useResponsiveLayout();
+  const shutterScale = useSharedValue(1);
+  const shutterAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: shutterScale.value }],
+  }));
   const { coords } = useLocationTracking();
   const { user, profile, isAuthenticated } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
@@ -92,7 +109,18 @@ export default function ReportScreen() {
   const [showGrid, setShowGrid] = useState<boolean>(true);
   const [cameraZoom, setCameraZoom] = useState<number>(0);
   const [cameraReady, setCameraReady] = useState<boolean>(false);
+  const [isScreenFocused, setIsScreenFocused] = useState<boolean>(true);
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => {
+        setIsScreenFocused(false);
+        setCameraReady(false);
+      };
+    }, [])
+  );
 
   const [capturedPhotoUri, setCapturedPhotoUri] = useState<string | null>(null);
   const [photoTimestamp, setPhotoTimestamp] = useState<string>('');
@@ -166,6 +194,10 @@ export default function ReportScreen() {
 
   const handleCapturePhoto = async () => {
     if (isCapturing) return;
+    shutterScale.value = withSequence(
+      withSpring(0.88, { damping: 12, stiffness: 360 }),
+      withSpring(1, { damping: 14, stiffness: 280 })
+    );
     setIsCapturing(true);
     const nowIso = new Date().toISOString();
     setPhotoTimestamp(nowIso);
@@ -340,20 +372,18 @@ export default function ReportScreen() {
         : flashMode === 'auto'
         ? 'flash-outline'
         : 'flash-off-outline';
+    const isTorchEnabled =
+      isScreenFocused &&
+      cameraReady &&
+      facing === 'back' &&
+      flashMode === 'on';
+    const effectiveFlashMode: FlashMode =
+      facing === 'front' && flashMode === 'on' ? 'screen' : flashMode;
 
     return (
       <View style={styles.cameraScreen}>
         <View style={styles.viewfinderWrapper}>
-          {permission?.granted ? (
-            <CameraView
-              ref={cameraRef}
-              style={StyleSheet.absoluteFill}
-              facing={facing}
-              flash={flashMode}
-              zoom={cameraZoom}
-              onCameraReady={() => setCameraReady(true)}
-            />
-          ) : (
+          {!permission?.granted ? (
             <View style={styles.permissionFallback}>
               <View style={styles.permissionIconRing}>
                 <Ionicons
@@ -373,6 +403,18 @@ export default function ReportScreen() {
                 <Text style={styles.grantBtnText}>Izinkan Akses Kamera</Text>
               </Pressable>
             </View>
+          ) : isScreenFocused ? (
+            <CameraView
+              ref={cameraRef}
+              style={StyleSheet.absoluteFill}
+              facing={facing}
+              flash={effectiveFlashMode}
+              enableTorch={isTorchEnabled}
+              zoom={cameraZoom}
+              onCameraReady={() => setCameraReady(true)}
+            />
+          ) : (
+            <View style={StyleSheet.absoluteFill} />
           )}
 
           {showGrid && (
@@ -525,10 +567,18 @@ export default function ReportScreen() {
         <View
           style={[
             styles.shutterDock,
-            { paddingBottom: Math.max(insets.bottom, 14) + 6 },
+            {
+              paddingTop: isLandscape ? 8 : 14,
+              paddingBottom: Math.max(insets.bottom, isLandscape ? 8 : 14) + 4,
+            },
           ]}
         >
-          <View style={styles.shutterControlsRow}>
+          <View
+            style={[
+              styles.shutterControlsRow,
+              { maxWidth: feedMaxWidth, alignSelf: 'center' },
+            ]}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Lanjut tulis laporan"
@@ -552,22 +602,24 @@ export default function ReportScreen() {
               )}
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ambil foto bukti"
-              onPress={handleCapturePhoto}
-              disabled={isCapturing}
-              style={({ pressed }) => [
-                styles.shutterOuterRing,
-                pressed && { transform: [{ scale: 0.92 }] },
-              ]}
-            >
-              {isCapturing ? (
-                <ActivityIndicator color="#0F172A" />
-              ) : (
-                <View style={styles.shutterInnerCircle} />
-              )}
-            </Pressable>
+            <Animated.View style={shutterAnimStyle}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ambil foto bukti"
+                onPress={handleCapturePhoto}
+                disabled={isCapturing}
+                style={({ pressed }) => [
+                  styles.shutterOuterRing,
+                  pressed && { opacity: 0.9 },
+                ]}
+              >
+                {isCapturing ? (
+                  <ActivityIndicator color="#0F172A" />
+                ) : (
+                  <View style={styles.shutterInnerCircle} />
+                )}
+              </Pressable>
+            </Animated.View>
 
             <Pressable
               accessibilityRole="button"
@@ -634,10 +686,14 @@ export default function ReportScreen() {
       <SyncAndOfflineBanner />
 
       <ScrollView
-        contentContainerStyle={styles.composerScroll}
+        contentContainerStyle={[
+          styles.composerScroll,
+          { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <Animated.View entering={FadeIn.duration(220)}>
         <View style={styles.authorPostBanner}>
           <View style={styles.authorBannerLeft}>
             <View style={styles.authorAvatar}>
@@ -655,9 +711,12 @@ export default function ReportScreen() {
         </View>
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Buka kamera untuk mengambil atau mengulang foto bukti"
           onPress={() => setStep('camera')}
           style={({ pressed }) => [
             styles.heroMediaFrame,
+            { maxHeight: heroMediaMaxHeight },
             pressed && styles.pressed,
           ]}
         >
@@ -879,6 +938,7 @@ export default function ReportScreen() {
               </Text>
             </View>
             <Switch
+              accessibilityLabel="Menghalangi jalur evakuasi"
               value={evacuationBarrier}
               onValueChange={setEvacuationBarrier}
               trackColor={{ false: colors.border, true: colors.danger }}
@@ -886,6 +946,7 @@ export default function ReportScreen() {
             />
           </View>
         </View>
+        </Animated.View>
       </ScrollView>
 
       <View

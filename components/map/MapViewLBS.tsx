@@ -10,6 +10,7 @@ import {
 import MapView, { Marker, Circle, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/map-view.style';
 import { DUPLICATE_RADIUS_METERS } from '../../lib/actions/geo.actions';
 import type { IncidentCategory } from '../../lib/types/incident.types';
@@ -55,8 +56,17 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { mapControlsRaisedBottom } = useResponsiveLayout();
   const mapRef = useRef<MapView | null>(null);
   const [mapType, setMapType] = useState<'standard' | 'hybrid'>('standard');
+  // Izinkan Google Maps / Apple Maps merender ulang bitmap marker saat mount, tema berubah, atau pin dipilih sebelum membekukan tracksViewChanges.
+  const [trackMarkerChanges, setTrackMarkerChanges] = useState<boolean>(true);
+
+  useEffect(() => {
+    setTrackMarkerChanges(true);
+    const timer = setTimeout(() => setTrackMarkerChanges(false), 450);
+    return () => clearTimeout(timer);
+  }, [activeCampus.id, isDark, selectedIncident?.id, incidents.length, isSimulatedInside]);
 
   const initialRegion: Region = {
     latitude: activeCampus.center.latitude,
@@ -131,21 +141,24 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
           const isAssembly = lm.kind === 'assembly_point';
           return (
             <Marker
-              key={lm.id}
+              key={`${lm.id}-${isDark ? 'dark' : 'light'}`}
               coordinate={lm.coordinates}
               anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={false}
+              tracksViewChanges={trackMarkerChanges}
             >
               <View
+                collapsable={false}
                 style={[
                   styles.landmarkTag,
                   isAssembly && styles.landmarkAssemblyTag,
                 ]}
               >
                 {isAssembly && (
-                  <Ionicons name="shield-checkmark" size={10} color={colors.success} />
+                  <Ionicons name="shield-checkmark" size={11} color={colors.success} />
                 )}
                 <Text
+                  allowFontScaling={false}
+                  numberOfLines={1}
                   style={[
                     styles.landmarkTagText,
                     isAssembly && styles.landmarkAssemblyText,
@@ -162,9 +175,9 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
           <Marker
             coordinate={userCoords}
             anchor={{ x: 0.5, y: 0.5 }}
-            tracksViewChanges={false}
+            tracksViewChanges={trackMarkerChanges}
           >
-            <View style={styles.simUserOuter}>
+            <View collapsable={false} style={styles.simUserOuter}>
               <View style={styles.simUserDot} />
             </View>
           </Marker>
@@ -184,22 +197,16 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
           const isSelected = selectedIncident?.id === inc.id;
           return (
             <Marker
-              key={inc.id}
+              key={`${inc.id}-${isSelected ? 'sel' : 'def'}-${isDark ? 'dark' : 'light'}`}
               coordinate={inc.coordinates}
+              anchor={{ x: 0.5, y: 1 }}
               onPress={(e) => {
                 e.stopPropagation();
                 onSelectIncident(inc);
               }}
-              tracksViewChanges={false}
+              tracksViewChanges={trackMarkerChanges}
             >
-              <View style={styles.markerWrapper}>
-                {isSelected && (
-                  <View style={styles.radiusTag}>
-                    <Text style={styles.radiusTagText}>
-                      Radius {DUPLICATE_RADIUS_METERS}m
-                    </Text>
-                  </View>
-                )}
+              <View collapsable={false} style={styles.markerWrapper}>
                 <View
                   style={[
                     styles.markerPin,
@@ -208,15 +215,15 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
                 >
                   <Ionicons
                     name={getCategoryPinIcon(inc.category)}
-                    size={isSelected ? 17 : 15}
+                    size={isSelected ? 18 : 15}
                     color={isSelected ? colors.textOnAccent : colors.textInverse}
                   />
                 </View>
                 <View
                   style={[
-                    styles.markerTip,
+                    styles.markerStem,
                     {
-                      borderTopColor: isSelected
+                      backgroundColor: isSelected
                         ? colors.danger
                         : colors.primary,
                     },
@@ -306,7 +313,9 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
       <View
         style={[
           styles.rightControls,
-          selectedIncident ? styles.rightControlsRaised : styles.rightControlsLow,
+          selectedIncident
+            ? { bottom: mapControlsRaisedBottom }
+            : styles.rightControlsLow,
         ]}
       >
         <Pressable
