@@ -102,44 +102,60 @@ describe('Kasus tepi & sifat rumus', () => {
 // ---------------------------------------------------------------------
 describe('Geofence poligon denah UMM Kampus III (Tlogomas, Malang)', () => {
   const umm3 = UMM_CAMPUSES[0];
+  const umm2 = UMM_CAMPUSES[1];
+  const umm1 = UMM_CAMPUSES[2];
 
-  test('Gedung GKB III, Perpustakaan Pusat, dan Masjid AR Fachruddin berada di dalam denah UMM Kampus III', () => {
+  test('Gedung GKB III, Perpustakaan Pusat, UMM Dome, dan Masjid AR Fachruddin berada di dalam denah UMM Kampus III', () => {
     assert.equal(
-      isPointInsidePolygon({ latitude: -7.9194, longitude: 112.5955 }, umm3.boundary),
+      isPointInsidePolygon({ latitude: -7.921182, longitude: 112.599301 }, umm3.boundary),
       true
     );
     assert.equal(
-      isPointInsidePolygon({ latitude: -7.9215, longitude: 112.5974 }, umm3.boundary),
+      isPointInsidePolygon({ latitude: -7.920614, longitude: 112.596931 }, umm3.boundary),
       true
     );
     assert.equal(
-      isPointInsidePolygon({ latitude: -7.92113, longitude: 112.59583 }, umm3.boundary),
+      isPointInsidePolygon({ latitude: -7.921255, longitude: 112.595863 }, umm3.boundary),
+      true
+    );
+    assert.equal(
+      isPointInsidePolygon({ latitude: -7.919634, longitude: 112.595556 }, umm3.boundary),
       true
     );
   });
 
-  test('Titik di luar Tlogomas (misal UMM Kampus II Bendungan Sutami) ditolak oleh poligon Kampus III', () => {
+  test('Titik di luar kampus (Hotel UMM Inn seberang jalan, Kampus II, dan Kampus I) ditolak oleh poligon Kampus III', () => {
     assert.equal(
-      isPointInsidePolygon({ latitude: -7.9572, longitude: 112.6142 }, umm3.boundary),
+      isPointInsidePolygon({ latitude: -7.920591, longitude: 112.593805 }, umm3.boundary),
       false
     );
+    assert.equal(
+      isPointInsidePolygon(umm2.center, umm3.boundary),
+      false
+    );
+    assert.equal(
+      isPointInsidePolygon(umm1.center, umm3.boundary),
+      false
+    );
+    assert.equal(isPointInsidePolygon(umm2.center, umm2.boundary), true);
+    assert.equal(isPointInsidePolygon(umm1.center, umm1.boundary), true);
   });
 
   test('Radius duplikat default kampus bernilai 10 meter dan akurat mendeteksi laporan satu koridor', () => {
     assert.equal(DUPLICATE_RADIUS_METERS, 10);
-    // ±4 meter di GKB III -> duplikat
+    // ±3 meter di GKB III -> duplikat
     assert.equal(
       isWithinRadius(
-        { latitude: -7.91942, longitude: 112.59552 },
-        { latitude: -7.91944, longitude: 112.59553 }
+        { latitude: -7.921182, longitude: 112.599301 },
+        { latitude: -7.921185, longitude: 112.599305 }
       ),
       true
     );
     // ±45 meter beda gedung -> bukan duplikat
     assert.equal(
       isWithinRadius(
-        { latitude: -7.91942, longitude: 112.59552 },
-        { latitude: -7.91982, longitude: 112.59552 }
+        { latitude: -7.921182, longitude: 112.599301 },
+        { latitude: -7.921582, longitude: 112.599301 }
       ),
       false
     );

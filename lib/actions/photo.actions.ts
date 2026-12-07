@@ -2,7 +2,7 @@ import {
   MAX_PHOTO_BYTES,
   SUPPORTED_PHOTO_MIME,
   TUS_CHUNK_SIZE,
-} from '../constants/storage.ts';
+} from '../constants/storage.constants.ts';
 import type { PhotoValidation } from '../types/storage.types';
 
 const SAFE_SEGMENT = /^[A-Za-z0-9-]{8,64}$/;

@@ -1,12 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
+import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { createStyles } from '../../styles/duplicate-modal.style';
 import {
   CATEGORY_METADATA,
   STATUS_METADATA,
-  type IncidentItem,
-} from '../../types/incident';
+  resolveBadgePalette,
+} from '../../lib/constants/incident.constants';
+import type { IncidentItem } from '../../lib/types/incident.types';
 
 interface DuplicateDetectionModalProps {
   visible: boolean;
@@ -19,7 +21,6 @@ interface DuplicateDetectionModalProps {
 
 /**
  * Modal Interaktif Pencegahan Duplikat Spasial (PRD F-11 & F-12)
- * Memverifikasi laporan baru dalam radius 25 meter dengan kategori serupa.
  */
 export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = ({
   visible,
@@ -29,9 +30,13 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
   onCreateNew,
   onCancel,
 }) => {
+  const { colors, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
+
   if (!existingIncident) return null;
 
   const categoryMeta = CATEGORY_METADATA[existingIncident.category];
+  const categoryPalette = resolveBadgePalette(categoryMeta, isDark);
   const statusMeta = STATUS_METADATA[existingIncident.status];
   const roundedDistance = distanceMeters != null ? Math.round(distanceMeters) : 0;
 
@@ -46,7 +51,7 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
         <View style={styles.card}>
           <View style={styles.header}>
             <View style={styles.badgeWarning}>
-              <Ionicons name="alert-circle" size={14} color={colors.warning} />
+              <Ionicons name="alert-circle" size={14} color={colors.danger} />
               <Text style={styles.badgeWarningText}>DETEKSI DUPLIKAT SPASIAL</Text>
             </View>
             <Text style={styles.title}>Laporan Serupa Ditemukan</Text>
@@ -63,13 +68,13 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
                 <View
                   style={[
                     styles.categoryTag,
-                    { backgroundColor: categoryMeta.bgColor },
+                    { backgroundColor: categoryPalette.bgColor },
                   ]}
                 >
                   <Text
                     style={[
                       styles.categoryTagText,
-                      { color: categoryMeta.color },
+                      { color: categoryPalette.color },
                     ]}
                   >
                     {categoryMeta.label}
@@ -95,7 +100,7 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
 
             <View style={styles.infoBox}>
               <View style={styles.infoTitleRow}>
-                <Ionicons name="information-circle" size={16} color={colors.primary} />
+                <Ionicons name="information-circle" size={16} color={colors.textMain} />
                 <Text style={styles.infoTitle}>Mengapa disarankan bergabung?</Text>
               </View>
               <Text style={styles.infoDesc}>
@@ -147,182 +152,3 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
     </Modal>
   );
 };
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.lg,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    width: '100%',
-    maxHeight: '85%',
-    padding: spacing.xl,
-    ...shadows.lg,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  badgeWarning: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.warningLight,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.full,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.warning,
-    gap: 4,
-  },
-  badgeWarningText: {
-    color: colors.warning,
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-  },
-  title: {
-    fontSize: typography.size.lg,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: typography.size.sm,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: spacing.xs,
-    lineHeight: 18,
-  },
-  distanceHighlight: {
-    color: colors.danger,
-    fontWeight: typography.weight.bold,
-  },
-  scrollContent: {
-    marginVertical: spacing.sm,
-  },
-  existingCard: {
-    backgroundColor: colors.surfaceSubtle,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.md,
-  },
-  rowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.xs,
-  },
-  categoryTag: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.xs,
-  },
-  categoryTagText: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-  },
-  statusPill: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    fontWeight: typography.weight.medium,
-  },
-  incidentTitle: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    marginTop: spacing.xs,
-  },
-  incidentDesc: {
-    fontSize: typography.size.sm,
-    color: colors.textMuted,
-    marginTop: spacing.xs,
-    lineHeight: 18,
-  },
-  metaRow: {
-    marginTop: spacing.sm,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  metaText: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-  },
-  infoBox: {
-    backgroundColor: colors.primaryLight,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
-  },
-  infoTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 2,
-  },
-  infoTitle: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
-  },
-  infoDesc: {
-    fontSize: typography.size.xs,
-    color: colors.textMain,
-    lineHeight: 16,
-  },
-  actionContainer: {
-    marginTop: spacing.md,
-    gap: spacing.sm,
-  },
-  primaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: spacing.md,
-    borderRadius: radii.lg,
-    gap: spacing.xs,
-  },
-  primaryBtnText: {
-    color: colors.textInverse,
-    fontWeight: typography.weight.bold,
-    fontSize: typography.size.base,
-  },
-  secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceSubtle,
-    paddingVertical: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.borderDark,
-    gap: spacing.xs,
-  },
-  secondaryBtnText: {
-    color: colors.textMain,
-    fontWeight: typography.weight.semibold,
-    fontSize: typography.size.sm,
-  },
-  cancelBtn: {
-    paddingVertical: spacing.sm,
-    alignItems: 'center',
-  },
-  cancelBtnText: {
-    color: colors.textMuted,
-    fontSize: typography.size.sm,
-  },
-  btnPressed: {
-    opacity: 0.8,
-  },
-});

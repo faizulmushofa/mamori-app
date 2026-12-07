@@ -1,6 +1,24 @@
-import type { IncidentItem } from '../../types/incident';
-import type { Coordinates } from '../../lib/types/geo.types';
-import type { CampusZone } from '../../data/campusZones';
+import type { Coordinates } from './geo.types.ts';
+import type { CampusId, IncidentItem } from './incident.types.ts';
+
+export interface CampusLandmark {
+  id: string;
+  name: string;
+  kind: 'building' | 'assembly_point' | 'mosque' | 'facility';
+  coordinates: Coordinates;
+}
+
+export interface CampusZone {
+  id: CampusId;
+  shortName: string;
+  name: string;
+  address: string;
+  center: Coordinates;
+  zoomDelta: number;
+  demoAnchor: Coordinates;
+  boundary: Coordinates[];
+  landmarks: CampusLandmark[];
+}
 
 export interface MapViewLBSProps {
   activeCampus: CampusZone;

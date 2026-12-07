@@ -1,20 +1,21 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert } from 'react-native';
+import { View, Text, Alert } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
+import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { createStyles } from '../../styles/map.style';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
+import { useMamoriStore } from '../../stores/useMamoriStore';
 import { MapViewLBS } from '../../components/map/MapViewLBS';
 import { IncidentSummaryCard } from '../../components/map/IncidentSummaryCard';
 import { DuplicateDetectionModal } from '../../components/map/DuplicateDetectionModal';
-import { MOCK_INCIDENTS } from '../../data/mockIncidents';
 import {
   UMM_CAMPUSES,
   DEFAULT_CAMPUS,
   type CampusZone,
 } from '../../data/campusZones';
-import type { IncidentItem } from '../../types/incident';
+import type { IncidentItem } from '../../lib/types/incident.types';
 import {
   DUPLICATE_RADIUS_METERS,
   calculateHaversineDistance,
@@ -23,12 +24,13 @@ import {
 } from '../../lib/actions/geo.actions';
 
 /**
- * Tab 2: Peta Denah UMM (Kampus 3 Tlogomas, Kampus 2, Kampus 1)
- * Membatasi pantauan sesuai poligon denah per kampus & radius duplikat 10 meter.
+ * Tab 2: Peta Denah UMM Terhubung ke Zustand UDF Store
  */
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { incidentId } = useLocalSearchParams<{ incidentId?: string }>();
 
   const {
@@ -39,17 +41,26 @@ export default function MapScreen() {
     refresh,
   } = useLocationTracking();
 
-  const [activeCampus, setActiveCampus] = useState<CampusZone>(DEFAULT_CAMPUS);
+  const incidents = useMamoriStore((s) => s.incidents);
+  const activeCampus = useMamoriStore((s) => s.activeCampus);
+  const setActiveCampus = useMamoriStore((s) => s.setActiveCampus);
+  const mergeDuplicateConfirmation = useMamoriStore(
+    (s) => s.mergeDuplicateConfirmation
+  );
+
   const [isSimulatedInside, setIsSimulatedInside] = useState<boolean>(false);
-  const [incidents, setIncidents] = useState<IncidentItem[]>(MOCK_INCIDENTS);
-  const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(
-    () => MOCK_INCIDENTS[0] ?? null
+  const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(
+    () => incidents[0]?.id ?? null
   );
 
   const [duplicateModalVisible, setDuplicateModalVisible] = useState<boolean>(false);
   const [testedIncident, setTestedIncident] = useState<IncidentItem | null>(null);
 
-  // Koordinat efektif (GPS asli perangkat vs titik simulasi di dalam kampus UMM)
+  const selectedIncident = useMemo(
+    () => incidents.find((item) => item.id === selectedIncidentId) ?? null,
+    [incidents, selectedIncidentId]
+  );
+
   const effectiveCoords = useMemo(() => {
     if (isSimulatedInside) {
       return activeCampus.demoAnchor;
@@ -58,13 +69,11 @@ export default function MapScreen() {
     return { latitude: coords.latitude, longitude: coords.longitude };
   }, [coords, isSimulatedInside, activeCampus]);
 
-  // Cek apakah pengguna berada di dalam garis denah kampus aktif
   const isInsideCampus = useMemo(() => {
     if (!effectiveCoords) return false;
     return isPointInsidePolygon(effectiveCoords, activeCampus.boundary);
   }, [effectiveCoords, activeCampus]);
 
-  // Filter daftar insiden sesuai kampus aktif
   const campusIncidents = useMemo(
     () =>
       incidents.filter(
@@ -81,10 +90,10 @@ export default function MapScreen() {
           UMM_CAMPUSES.find((c) => c.id === (target.campusId ?? 'umm-3')) ??
           DEFAULT_CAMPUS;
         setActiveCampus(targetCampus);
-        setSelectedIncident(target);
+        setSelectedIncidentId(target.id);
       }
     }
-  }, [incidentId, incidents]);
+  }, [incidentId, incidents, setActiveCampus]);
 
   const handleSelectCampus = useCallback(
     (campus: CampusZone) => {
@@ -92,9 +101,9 @@ export default function MapScreen() {
       const firstInCampus =
         incidents.find((item) => (item.campusId ?? 'umm-3') === campus.id) ??
         null;
-      setSelectedIncident(firstInCampus);
+      setSelectedIncidentId(firstInCampus?.id ?? null);
     },
-    [incidents]
+    [incidents, setActiveCampus]
   );
 
   const selectedDistance = useMemo(() => {
@@ -106,10 +115,7 @@ export default function MapScreen() {
   }, [effectiveCoords, selectedIncident]);
 
   const handleSelectIncident = useCallback((incident: IncidentItem | null) => {
-    setSelectedIncident((prev) => {
-      if (!incident) return null;
-      return prev?.id === incident.id ? prev : incident;
-    });
+    setSelectedIncidentId(incident?.id ?? null);
   }, []);
 
   const handleCheckDuplicate = useCallback(
@@ -154,25 +160,17 @@ export default function MapScreen() {
     [effectiveCoords, isInsideCampus, activeCampus]
   );
 
-  const handleMergeDuplicate = useCallback((id: string) => {
-    setDuplicateModalVisible(false);
-    setIncidents((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? { ...item, confirmationsCount: item.confirmationsCount + 1 }
-          : item
-      )
-    );
-    setSelectedIncident((prev) =>
-      prev && prev.id === id
-        ? { ...prev, confirmationsCount: prev.confirmationsCount + 1 }
-        : prev
-    );
-    Alert.alert(
-      'Dukungan Ditambahkan',
-      'Konfirmasi Anda digabungkan pada laporan gedung ini sebagai sinyal prioritas penanganan.'
-    );
-  }, []);
+  const handleMergeDuplicate = useCallback(
+    async (id: string) => {
+      setDuplicateModalVisible(false);
+      await mergeDuplicateConfirmation(id);
+      Alert.alert(
+        'Dukungan Ditambahkan',
+        'Konfirmasi Anda digabungkan secara global di Zustand Store & disinkronkan ke lini masa.'
+      );
+    },
+    [mergeDuplicateConfirmation]
+  );
 
   const handleCreateNewReport = useCallback(() => {
     setDuplicateModalVisible(false);
@@ -206,7 +204,7 @@ export default function MapScreen() {
             userCoords={effectiveCoords}
             haversineDistance={selectedDistance}
             onCheckDuplicate={handleCheckDuplicate}
-            onClose={() => setSelectedIncident(null)}
+            onClose={() => setSelectedIncidentId(null)}
             onViewDetails={() => router.push('/(tabs)')}
           />
         </View>
@@ -238,38 +236,3 @@ export default function MapScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.surfaceSubtle,
-  },
-  bottomSheetOverlay: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    bottom: spacing.md,
-  },
-  bottomHintPill: {
-    position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    bottom: spacing.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    ...shadows.sm,
-  },
-  bottomHintText: {
-    fontSize: 12.5,
-    fontWeight: typography.weight.medium,
-    color: colors.secondary,
-  },
-});
