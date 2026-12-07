@@ -9,7 +9,8 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, spacing, radii, typography } from '../../constants/tokens';
 import { useAuth } from '../../hooks/useAuth';
 import { listDrafts, deleteDraft, type ReportDraft } from '../../lib/actions/draft.actions';
 import { MOCK_INCIDENTS } from '../../data/mockIncidents';
@@ -23,10 +24,11 @@ import {
 import { AuthSheet } from '../../components/auth/AuthSheet';
 
 /**
- * Tab 4: Status Pelaporan Saya & Manajemen Draf Offline (PRD F-06 & F-30)
+ * Tab 4: Aktivitas Laporan Saya & Antrean Draf Offline (Clean Monochrome)
  */
 export default function MyReportsScreen() {
-  const { isAuthenticated, user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { isAuthenticated } = useAuth();
   const [activeTab, setActiveTab] = useState<'submitted' | 'drafts'>('submitted');
 
   const [drafts, setDrafts] = useState<ReportDraft[]>([]);
@@ -34,14 +36,13 @@ export default function MyReportsScreen() {
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
   const [syncingDraftId, setSyncingDraftId] = useState<string | null>(null);
 
-  // Ambil draf lokal dari expo-file-system
   const loadLocalDrafts = useCallback(async () => {
     try {
       setIsLoadingDrafts(true);
       const list = await listDrafts();
       setDrafts(list);
     } catch {
-      // Memory fallback / silent handle
+      // Silent fallback
     } finally {
       setIsLoadingDrafts(false);
     }
@@ -51,11 +52,10 @@ export default function MyReportsScreen() {
     loadLocalDrafts();
   }, [loadLocalDrafts]);
 
-  // Hapus draf lokal
   const handleDeleteDraft = async (draftId: string) => {
     Alert.alert(
       'Hapus Draf?',
-      'Draf ini akan dihapus permanen dari memori perangkat.',
+      'Draf ini akan dihapus permanen dari penyimpanan lokal perangkat.',
       [
         { text: 'Batal', style: 'cancel' },
         {
@@ -70,7 +70,6 @@ export default function MyReportsScreen() {
     );
   };
 
-  // Sinkronisasi draf offline (TUS upload simulation)
   const handleSyncDraft = async (draft: ReportDraft) => {
     if (!isAuthenticated) {
       setAuthSheetVisible(true);
@@ -84,123 +83,95 @@ export default function MyReportsScreen() {
         await loadLocalDrafts();
         setSyncingDraftId(null);
         Alert.alert(
-          'Draf Berhasil Diunggah',
-          `Laporan "${draft.description.slice(0, 30)}..." telah disinkronkan ke server kampus.`
+          'Draf Terkirim',
+          `Laporan "${draft.description.slice(0, 36)}..." berhasil diunggah.`
         );
-      }, 1200);
+      }, 900);
     } catch {
       setSyncingDraftId(null);
-      Alert.alert('Gagal Sinkronisasi', 'Periksa koneksi internet Anda.');
+      Alert.alert('Gagal Sinkronisasi', 'Periksa kembali koneksi jaringan Anda.');
     }
   };
 
-  // Laporan terkirim milik pengguna (disimulasikan dari mock)
   const mySubmittedReports: IncidentItem[] = isAuthenticated
     ? MOCK_INCIDENTS.slice(0, 3)
     : [];
 
   return (
     <View style={styles.container}>
-      {/* 1. Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Laporan Saya</Text>
-        <Text style={styles.headerSubtitle}>
-          Pelacakan siklus penanganan & draf offline
-        </Text>
+      {/* 1. Header Bersih */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
+        <Text style={styles.headerTitle}>Aktivitas Laporan</Text>
       </View>
 
-      {/* 2. Segmented Switcher */}
-      <View style={styles.segmentedContainer}>
+      {/* 2. Underline Switcher Seragam dengan Feed */}
+      <View style={styles.switcherRow}>
         <Pressable
-          style={[
-            styles.segmentButton,
-            activeTab === 'submitted' && styles.segmentButtonActive,
-          ]}
+          style={styles.switcherTab}
           onPress={() => setActiveTab('submitted')}
         >
-          <Ionicons
-            name="cloud-done-outline"
-            size={16}
-            color={activeTab === 'submitted' ? colors.primary : colors.textMuted}
-          />
           <Text
             style={[
-              styles.segmentText,
-              activeTab === 'submitted' && styles.segmentTextActive,
+              styles.switcherText,
+              activeTab === 'submitted' && styles.switcherTextActive,
             ]}
           >
             Terkirim ({mySubmittedReports.length})
           </Text>
+          {activeTab === 'submitted' && <View style={styles.switcherIndicator} />}
         </Pressable>
 
         <Pressable
-          style={[
-            styles.segmentButton,
-            activeTab === 'drafts' && styles.segmentButtonActive,
-          ]}
+          style={styles.switcherTab}
           onPress={() => {
             setActiveTab('drafts');
             loadLocalDrafts();
           }}
         >
-          <Ionicons
-            name="save-outline"
-            size={16}
-            color={activeTab === 'drafts' ? colors.primary : colors.textMuted}
-          />
           <Text
             style={[
-              styles.segmentText,
-              activeTab === 'drafts' && styles.segmentTextActive,
+              styles.switcherText,
+              activeTab === 'drafts' && styles.switcherTextActive,
             ]}
           >
             Draf Offline ({drafts.length})
           </Text>
+          {activeTab === 'drafts' && <View style={styles.switcherIndicator} />}
         </Pressable>
       </View>
 
-      {/* 3. Tab Konten */}
+      {/* 3. Konten */}
       {activeTab === 'submitted' ? (
         !isAuthenticated ? (
-          <View style={styles.guestStateBox}>
-            <View style={styles.guestIconCircle}>
-              <Ionicons name="lock-closed" size={32} color={colors.primary} />
-            </View>
-            <Text style={styles.guestStateTitle}>Masuk untuk Memantau Laporan</Text>
-            <Text style={styles.guestStateDesc}>
-              Masuk dengan akun Google atau Email Kampus untuk melihat riwayat laporan
-              dan status tindak lanjut tim pengelola.
+          <View style={styles.emptyCenter}>
+            <Ionicons name="lock-closed-outline" size={32} color={colors.textLight} />
+            <Text style={styles.emptyTitle}>Pantau Status Penanganan</Text>
+            <Text style={styles.emptySubtitle}>
+              Masuk ke akun sivitas kampus untuk melacak progres verifikasi hingga
+              perbaikan selesai.
             </Text>
             <Pressable
-              style={({ pressed }) => [styles.loginBtn, pressed && styles.btnPressed]}
+              style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
               onPress={() => setAuthSheetVisible(true)}
             >
-              <Text style={styles.loginBtnText}>Masuk Sekarang</Text>
+              <Text style={styles.primaryBtnText}>Masuk ke Akun</Text>
             </Pressable>
           </View>
         ) : (
           <FlatList
             data={mySubmittedReports}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             renderItem={({ item }) => {
               const statusMeta = STATUS_METADATA[item.status];
               const catMeta = CATEGORY_METADATA[item.category];
 
               return (
-                <View style={styles.reportCard}>
-                  <View style={styles.reportCardHeader}>
-                    <View
-                      style={[
-                        styles.badge,
-                        { backgroundColor: catMeta.bgColor, borderColor: catMeta.color },
-                      ]}
-                    >
-                      <Text style={[styles.badgeText, { color: catMeta.color }]}>
-                        {catMeta.label}
-                      </Text>
-                    </View>
+                <View style={styles.itemRow}>
+                  <View style={styles.itemTopMeta}>
+                    <Text style={styles.itemCategory}>
+                      {catMeta.label} • {item.locationLabel || 'Area Kampus'}
+                    </Text>
                     <View
                       style={[
                         styles.statusPill,
@@ -215,13 +186,13 @@ export default function MyReportsScreen() {
                     </View>
                   </View>
 
-                  <Text style={styles.cardTitle}>{item.title}</Text>
-                  <Text style={styles.cardDesc} numberOfLines={2}>
+                  <Text style={styles.itemTitle}>{item.title}</Text>
+                  <Text style={styles.itemDesc} numberOfLines={2}>
                     {item.description}
                   </Text>
 
-                  {/* Progress Timeline Tracker */}
-                  <View style={styles.timelineRow}>
+                  {/* 5-Step Progress Track */}
+                  <View style={styles.timelineTrack}>
                     {(
                       [
                         'dilaporkan',
@@ -231,21 +202,21 @@ export default function MyReportsScreen() {
                         'selesai',
                       ] as IncidentStatus[]
                     ).map((stepKey, idx) => {
-                      const isReached =
+                      const reached =
                         STATUS_METADATA[stepKey].stepOrder <= statusMeta.stepOrder;
                       return (
                         <React.Fragment key={stepKey}>
                           <View
                             style={[
-                              styles.timelineDot,
-                              isReached && styles.timelineDotActive,
+                              styles.stepDot,
+                              reached && styles.stepDotReached,
                             ]}
                           />
                           {idx < 4 && (
                             <View
                               style={[
-                                styles.timelineLine,
-                                isReached && styles.timelineLineActive,
+                                styles.stepBar,
+                                reached && styles.stepBarReached,
                               ]}
                             />
                           )}
@@ -254,11 +225,14 @@ export default function MyReportsScreen() {
                     })}
                   </View>
 
-                  <View style={styles.cardFooter}>
-                    <Text style={styles.cardDate}>
-                      Dibuat: {new Date(item.createdAt).toLocaleDateString('id-ID')}
+                  <View style={styles.itemFooter}>
+                    <Text style={styles.footerMeta}>
+                      {new Date(item.createdAt).toLocaleDateString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                      })}
                     </Text>
-                    <Text style={styles.confirmationsText}>
+                    <Text style={styles.footerMetaStrong}>
                       ▲ {item.confirmationsCount} konfirmasi
                     </Text>
                   </View>
@@ -268,26 +242,24 @@ export default function MyReportsScreen() {
           />
         )
       ) : (
-        /* Tab Draf Offline */
         <FlatList
           data={drafts}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             isLoadingDrafts ? (
               <ActivityIndicator
-                size="large"
+                size="small"
                 color={colors.primary}
-                style={{ marginTop: spacing.xl }}
+                style={{ marginTop: 48 }}
               />
             ) : (
-              <View style={styles.emptyDraftBox}>
-                <Ionicons name="folder-open-outline" size={44} color={colors.borderDark} />
-                <Text style={styles.emptyDraftTitle}>Tidak ada draf offline</Text>
-                <Text style={styles.emptyDraftDesc}>
-                  Laporan yang dibuat saat tidak ada sinyal akan otomatis tersimpan di sini
-                  menggunakan scoped storage (expo-file-system).
+              <View style={styles.emptyCenter}>
+                <Ionicons name="bookmark-outline" size={32} color={colors.textLight} />
+                <Text style={styles.emptyTitle}>Belum Ada Draf Tersimpan</Text>
+                <Text style={styles.emptySubtitle}>
+                  Laporan yang disimpan saat sinyal lemah akan tersimpan aman di
+                  memori perangkat dan muncul di sini.
                 </Text>
               </View>
             )
@@ -300,47 +272,38 @@ export default function MyReportsScreen() {
             const isSyncing = syncingDraftId === item.id;
 
             return (
-              <View style={styles.draftCard}>
-                <View style={styles.reportCardHeader}>
-                  <View
-                    style={[
-                      styles.badge,
-                      { backgroundColor: catMeta.bgColor, borderColor: catMeta.color },
-                    ]}
-                  >
-                    <Text style={[styles.badgeText, { color: catMeta.color }]}>
-                      {catMeta.label}
-                    </Text>
-                  </View>
-                  <Text style={styles.draftSizeText}>
-                    {(item.photo.bytes / 1024).toFixed(0)} KB • Tersimpan Lokal
+              <View style={styles.itemRow}>
+                <View style={styles.itemTopMeta}>
+                  <Text style={styles.itemCategory}>
+                    {catMeta.label} • Tersimpan Lokal
+                  </Text>
+                  <Text style={styles.footerMeta}>
+                    {new Date(item.createdAt).toLocaleTimeString('id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </Text>
                 </View>
 
-                <Text style={styles.cardTitle}>Draf Laporan {catMeta.label}</Text>
-                <Text style={styles.cardDesc} numberOfLines={2}>
-                  {item.description || 'Tidak ada deskripsi'}
+                <Text style={styles.itemTitle} numberOfLines={2}>
+                  {item.description}
+                </Text>
+                <Text style={styles.coordsMono}>
+                  GPS: {item.coords.latitude.toFixed(5)},{' '}
+                  {item.coords.longitude.toFixed(5)}
                 </Text>
 
-                <View style={styles.draftActionsRow}>
+                <View style={styles.draftActions}>
                   <Pressable
-                    style={({ pressed }) => [
-                      styles.deleteDraftBtn,
-                      pressed && styles.btnPressed,
-                    ]}
+                    style={styles.deleteBtn}
                     onPress={() => handleDeleteDraft(item.id)}
                   >
-                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                    <Text style={styles.deleteDraftText}>Hapus</Text>
+                    <Text style={styles.deleteBtnText}>Hapus</Text>
                   </Pressable>
 
                   <Pressable
-                    style={({ pressed }) => [
-                      styles.syncDraftBtn,
-                      isSyncing && styles.btnDisabled,
-                      pressed && styles.btnPressed,
-                    ]}
                     disabled={isSyncing}
+                    style={styles.syncBtn}
                     onPress={() => handleSyncDraft(item)}
                   >
                     {isSyncing ? (
@@ -348,11 +311,11 @@ export default function MyReportsScreen() {
                     ) : (
                       <>
                         <Ionicons
-                          name="cloud-upload"
-                          size={16}
+                          name="arrow-up-outline"
+                          size={15}
                           color={colors.textInverse}
                         />
-                        <Text style={styles.syncDraftText}>Sinkronkan</Text>
+                        <Text style={styles.syncBtnText}>Unggah Sekarang</Text>
                       </>
                     )}
                   </Pressable>
@@ -363,12 +326,11 @@ export default function MyReportsScreen() {
         />
       )}
 
-      {/* Auth Sheet */}
       <AuthSheet
         visible={authSheetVisible}
         onClose={() => setAuthSheetVisible(false)}
-        title="Masuk untuk Akses Laporan"
-        subtitle="Masuk dengan akun Google atau email kampus untuk sinkronisasi draf dan pemantauan penanganan."
+        title="Masuk untuk Sinkronisasi"
+        subtitle="Hubungkan akun kampus Anda untuk mengirim draf offline dan memantau tindak lanjut."
       />
     </View>
   );
@@ -381,251 +343,194 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.sm,
+    paddingBottom: 10,
     backgroundColor: colors.surface,
   },
   headerTitle: {
-    fontSize: typography.size.lg,
+    fontSize: 22,
     fontWeight: typography.weight.bold,
     color: colors.textMain,
+    letterSpacing: -0.5,
   },
-  headerSubtitle: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  segmentedContainer: {
+  switcherRow: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    gap: spacing.sm,
+    borderBottomColor: colors.hairline,
   },
-  segmentButton: {
+  switcherTab: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceSubtle,
-    gap: 6,
+    paddingVertical: 11,
+    position: 'relative',
   },
-  segmentButtonActive: {
-    backgroundColor: colors.primaryLight,
-  },
-  segmentText: {
-    fontSize: typography.size.xs,
+  switcherText: {
+    fontSize: 14,
     fontWeight: typography.weight.medium,
     color: colors.textMuted,
   },
-  segmentTextActive: {
-    color: colors.primary,
+  switcherTextActive: {
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  switcherIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    height: 2,
+    width: '52%',
+    backgroundColor: colors.primary,
+  },
+  emptyCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 36,
+    paddingVertical: 72,
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 16,
     fontWeight: typography.weight.bold,
+    color: colors.textMain,
+    marginTop: 4,
   },
-  listContent: {
-    padding: spacing.md,
-    paddingBottom: 80,
-    gap: spacing.md,
+  emptySubtitle: {
+    fontSize: 13.5,
+    color: colors.textMuted,
+    textAlign: 'center',
+    lineHeight: 20,
   },
-  reportCard: {
+  primaryBtn: {
+    marginTop: 10,
+    height: 42,
+    paddingHorizontal: 22,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  primaryBtnText: {
+    fontSize: 13.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textInverse,
+  },
+  itemRow: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
     backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
   },
-  reportCardHeader: {
+  itemTopMeta: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xs,
+    marginBottom: 6,
   },
-  badge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.xs,
-    borderWidth: 1,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
+  itemCategory: {
+    fontSize: 12,
+    color: colors.textMuted,
+    fontWeight: typography.weight.medium,
   },
   statusPill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: radii.full,
   },
   statusPillText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
   },
-  cardTitle: {
-    fontSize: typography.size.base,
+  itemTitle: {
+    fontSize: 16,
     fontWeight: typography.weight.bold,
     color: colors.textMain,
+    lineHeight: 22,
     marginBottom: 4,
   },
-  cardDesc: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    lineHeight: 18,
-    marginBottom: spacing.md,
+  itemDesc: {
+    fontSize: 13.5,
+    color: colors.textBody,
+    lineHeight: 19,
+    marginBottom: 14,
   },
-  timelineRow: {
+  timelineTrack: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.sm,
+    marginBottom: 12,
   },
-  timelineDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.borderDark,
-  },
-  timelineDotActive: {
-    backgroundColor: colors.primary,
-  },
-  timelineLine: {
-    flex: 1,
-    height: 2,
+  stepDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: colors.border,
   },
-  timelineLineActive: {
+  stepDotReached: {
     backgroundColor: colors.primary,
   },
-  cardFooter: {
+  stepBar: {
+    flex: 1,
+    height: 2,
+    backgroundColor: colors.hairline,
+  },
+  stepBarReached: {
+    backgroundColor: colors.primary,
+  },
+  itemFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.xs,
+    alignItems: 'center',
   },
-  cardDate: {
-    fontSize: 10,
+  footerMeta: {
+    fontSize: 12,
     color: colors.textMuted,
   },
-  confirmationsText: {
-    fontSize: 10,
+  footerMetaStrong: {
+    fontSize: 12,
     fontWeight: typography.weight.semibold,
-    color: colors.primary,
-  },
-  guestStateBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    gap: spacing.sm,
-  },
-  guestIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  guestStateTitle: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
     color: colors.textMain,
   },
-  guestStateDesc: {
-    fontSize: typography.size.xs,
+  coordsMono: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.mono,
     color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 280,
+    marginTop: 2,
+    marginBottom: 12,
   },
-  loginBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    borderRadius: radii.lg,
-    marginTop: spacing.md,
+  draftActions: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  loginBtnText: {
-    color: colors.textInverse,
-    fontWeight: typography.weight.bold,
-    fontSize: typography.size.sm,
-  },
-  emptyDraftBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.xxl,
-    gap: spacing.xs,
-  },
-  emptyDraftTitle: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  emptyDraftDesc: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    textAlign: 'center',
-    maxWidth: 280,
-    lineHeight: 18,
-  },
-  draftCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    padding: spacing.md,
+  deleteBtn: {
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.border,
-    ...shadows.sm,
-  },
-  draftSizeText: {
-    fontSize: 10,
-    color: colors.textMuted,
-  },
-  draftActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.sm,
   },
-  deleteDraftBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    gap: 4,
-  },
-  deleteDraftText: {
-    color: colors.danger,
-    fontSize: typography.size.xs,
+  deleteBtnText: {
+    fontSize: 13,
     fontWeight: typography.weight.semibold,
+    color: colors.danger,
   },
-  syncDraftBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  syncBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: radii.sm,
     backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.md,
-    gap: 4,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
   },
-  syncDraftText: {
+  syncBtnText: {
+    fontSize: 13,
+    fontWeight: typography.weight.semibold,
     color: colors.textInverse,
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
   },
-  btnDisabled: {
-    opacity: 0.6,
-  },
-  btnPressed: {
-    opacity: 0.8,
+  pressed: {
+    opacity: 0.75,
   },
 });

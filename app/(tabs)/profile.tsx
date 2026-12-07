@@ -8,31 +8,32 @@ import {
   TextInput,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, spacing, radii, typography } from '../../constants/tokens';
 import { useAuth } from '../../hooks/useAuth';
-import { checkLocationPermission, checkCameraPermission } from '../../lib/actions/permission.actions';
+import {
+  checkLocationPermission,
+  checkCameraPermission,
+} from '../../lib/actions/permission.actions';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 
 /**
- * Tab 5: Profil, Validasi Kampus & Pengaturan (PRD F-91 & F-92)
+ * Tab 5: Profil Sivitas & Pengaturan Izin Perangkat (Clean Instagram Profile Layout)
  */
 export default function ProfileScreen() {
-  const router = useRouter();
-  const { user, profile, isAuthenticated, signOut, isLoading } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { profile, isAuthenticated, signOut } = useAuth();
 
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
   const [cameraPermGranted, setCameraPermGranted] = useState<boolean>(false);
   const [locationPermGranted, setLocationPermGranted] = useState<boolean>(false);
 
-  // State Verifikasi Kampus untuk Akun Google Pribadi
-  const [showVerifyModal, setShowVerifyModal] = useState<boolean>(false);
+  const [showVerifyForm, setShowVerifyForm] = useState<boolean>(false);
   const [inputNim, setInputNim] = useState<string>('');
   const [inputCampusEmail, setInputCampusEmail] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
 
-  // Audit Izin Hardware JIT
   useEffect(() => {
     let isMounted = true;
     Promise.all([checkLocationPermission(), checkCameraPermission()]).then(
@@ -50,30 +51,32 @@ export default function ProfileScreen() {
 
   const handleVerifyCampus = () => {
     if (!inputNim.trim() || !inputCampusEmail.trim()) {
-      Alert.alert('Perhatian', 'NIM dan Email Kampus wajib diisi.');
+      Alert.alert('Data Belum Lengkap', 'NIM dan Email Kampus wajib diisi.');
       return;
     }
-
     if (!inputCampusEmail.includes('.ac.id')) {
-      Alert.alert('Validasi Gagal', 'Gunakan email resmi kampus (contoh: nim@student.ac.id).');
+      Alert.alert(
+        'Email Tidak Valid',
+        'Gunakan alamat email resmi institusi akademik (.ac.id).'
+      );
       return;
     }
 
     setIsVerifying(true);
     setTimeout(() => {
       setIsVerifying(false);
-      setShowVerifyModal(false);
+      setShowVerifyForm(false);
       Alert.alert(
-        'Verifikasi Berhasil',
-        `Akun Anda berhasil ditautkan dengan NIM ${inputNim}. Status Anda sekarang Mahasiswa Terverifikasi.`
+        'Identitas Terverifikasi',
+        `NIM ${inputNim} berhasil ditautkan ke profil Mamori Anda.`
       );
-    }, 1000);
+    }, 900);
   };
 
   const handleSignOut = () => {
     Alert.alert(
       'Keluar dari Akun?',
-      'Sesi login Anda akan dihapus dari penyimpanan terenkripsi hardware (SecureStore).',
+      'Sesi terenkripsi Anda pada perangkat ini akan diakhiri.',
       [
         { text: 'Batal', style: 'cancel' },
         {
@@ -87,178 +90,215 @@ export default function ProfileScreen() {
     );
   };
 
+  const initials = (profile?.name || 'Sivitas Tamu')
+    .split(' ')
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+
   return (
     <View style={styles.container}>
-      {/* 1. Header Profil */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Profil & Pengaturan</Text>
+      {/* Top Bar */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
+        <Text style={styles.headerTitle}>Profil</Text>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* 2. Kartu Identitas Pengguna */}
-        <View style={styles.profileCard}>
-          <View style={styles.avatarCircle}>
-            <Ionicons name="person" size={32} color={colors.primary} />
+        {/* 1. Header Identitas ala Instagram Profile */}
+        <View style={styles.profileHero}>
+          <View style={styles.heroTopRow}>
+            <View style={styles.avatarLarge}>
+              <Text style={styles.avatarLargeText}>{initials}</Text>
+            </View>
+
+            <View style={styles.statsRow}>
+              <View style={styles.statCol}>
+                <Text style={styles.statNumber}>{isAuthenticated ? '3' : '0'}</Text>
+                <Text style={styles.statLabel}>Laporan</Text>
+              </View>
+              <View style={styles.statCol}>
+                <Text style={styles.statNumber}>{isAuthenticated ? '12' : '0'}</Text>
+                <Text style={styles.statLabel}>Dukungan</Text>
+              </View>
+              <View style={styles.statCol}>
+                <Text style={styles.statNumber}>
+                  {profile?.isCampusVerified ? 'Resmi' : 'Publik'}
+                </Text>
+                <Text style={styles.statLabel}>Status</Text>
+              </View>
+            </View>
           </View>
 
-          <View style={styles.profileMeta}>
-            <Text style={styles.userName}>
-              {profile ? profile.name : 'Pengguna Tamu'}
-            </Text>
-            <Text style={styles.userEmail}>
-              {profile ? profile.email : 'Belum masuk dengan akun kampus'}
-            </Text>
-
-            <View style={styles.roleBadgeRow}>
-              {isAuthenticated ? (
-                profile?.isCampusVerified ? (
-                  <View style={styles.verifiedBadge}>
-                    <Ionicons name="checkmark-circle" size={13} color={colors.primary} />
-                    <Text style={styles.verifiedBadgeText}>Mahasiswa Terverifikasi</Text>
-                  </View>
-                ) : (
-                  <View style={styles.unverifiedBadge}>
-                    <Ionicons name="alert-circle" size={13} color={colors.warning} />
-                    <Text style={styles.unverifiedBadgeText}>Akun Publik (Belum Verifikasi)</Text>
-                  </View>
-                )
-              ) : (
-                <View style={styles.guestBadge}>
-                  <Text style={styles.guestBadgeText}>Mode Tamu (Guest)</Text>
-                </View>
+          <View style={styles.bioBlock}>
+            <View style={styles.nameLine}>
+              <Text style={styles.userName}>
+                {profile ? profile.name : 'Pengguna Tamu'}
+              </Text>
+              {profile?.isCampusVerified && (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={16}
+                  color={colors.verified}
+                />
               )}
             </View>
+            <Text style={styles.userHandle}>
+              {profile
+                ? profile.email
+                : 'Mode jelajah publik • Masuk untuk melapor & konfirmasi'}
+            </Text>
           </View>
+
+          {!isAuthenticated ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryProfileBtn,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => setAuthSheetVisible(true)}
+            >
+              <Text style={styles.primaryProfileBtnText}>
+                Masuk / Daftar Akun Sivitas
+              </Text>
+            </Pressable>
+          ) : (
+            !profile?.isCampusVerified && (
+              <Pressable
+                style={styles.outlineProfileBtn}
+                onPress={() => setShowVerifyForm((prev) => !prev)}
+              >
+                <Text style={styles.outlineProfileBtnText}>
+                  {showVerifyForm ? 'Tutup Form Verifikasi' : 'Verifikasi NIM Kampus'}
+                </Text>
+              </Pressable>
+            )
+          )}
         </View>
 
-        {/* 3. Kartu Validasi Kampus (Khusus Akun Google Pribadi / Publik) */}
-        {isAuthenticated && !profile?.isCampusVerified && (
-          <View style={styles.campusVerifyBox}>
-            <View style={styles.verifyTitleRow}>
-              <Ionicons name="school-outline" size={20} color={colors.primary} />
-              <Text style={styles.verifyTitle}>Tautkan Identitas Mahasiswa</Text>
-            </View>
-            <Text style={styles.verifyDesc}>
-              Anda masuk dengan akun Google pribadi. Tautkan NIM Anda untuk mendapatkan
-              hak suara penuh dan prioritas tindak lanjut laporan.
-            </Text>
-
-            {showVerifyModal ? (
-              <View style={styles.verifyForm}>
-                <TextInput
-                  style={styles.verifyInput}
-                  placeholder="Nomor Induk Mahasiswa (NIM)"
-                  placeholderTextColor={colors.textMuted}
-                  value={inputNim}
-                  onChangeText={setInputNim}
-                  keyboardType="numeric"
-                />
-                <TextInput
-                  style={styles.verifyInput}
-                  placeholder="Email Kampus (@student.ac.id)"
-                  placeholderTextColor={colors.textMuted}
-                  value={inputCampusEmail}
-                  onChangeText={setInputCampusEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.verifySubmitBtn,
-                    pressed && styles.btnPressed,
-                  ]}
-                  onPress={handleVerifyCampus}
-                >
-                  <Text style={styles.verifySubmitText}>
-                    {isVerifying ? 'Memvalidasi...' : 'Verifikasi Sekarang'}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.startVerifyBtn,
-                  pressed && styles.btnPressed,
-                ]}
-                onPress={() => setShowVerifyModal(true)}
-              >
-                <Text style={styles.startVerifyText}>Mulai Verifikasi NIM</Text>
-                <Ionicons name="arrow-forward" size={14} color={colors.primary} />
-              </Pressable>
-            )}
+        {/* 2. Form Verifikasi NIM (Expandable) */}
+        {isAuthenticated && !profile?.isCampusVerified && showVerifyForm && (
+          <View style={styles.verifySection}>
+            <Text style={styles.sectionTitle}>Tautkan Identitas Akademik</Text>
+            <TextInput
+              style={styles.flatInput}
+              placeholder="Nomor Induk Mahasiswa (NIM)"
+              placeholderTextColor={colors.textLight}
+              value={inputNim}
+              onChangeText={setInputNim}
+              keyboardType="numeric"
+            />
+            <TextInput
+              style={styles.flatInput}
+              placeholder="Email Institusi (@student.ac.id)"
+              placeholderTextColor={colors.textLight}
+              value={inputCampusEmail}
+              onChangeText={setInputCampusEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+            <Pressable
+              style={styles.primaryProfileBtn}
+              onPress={handleVerifyCampus}
+            >
+              <Text style={styles.primaryProfileBtnText}>
+                {isVerifying ? 'Memvalidasi...' : 'Simpan Verifikasi'}
+              </Text>
+            </Pressable>
           </View>
         )}
 
-        {/* 4. Audit Izin Hardware Just-In-Time (PRD F-92) */}
-        <Text style={styles.sectionHeader}>Audit Izin Hardware (JIT)</Text>
-        <View style={styles.settingsGroup}>
-          <View style={styles.settingItem}>
-            <View style={styles.settingIconContainer}>
-              <Ionicons name="location-outline" size={20} color={colors.primary} />
+        {/* 3. Status Izin Perangkat (Runtime Permissions) */}
+        <View style={styles.listSection}>
+          <Text style={styles.sectionEyebrow}>IZIN PERANGKAT</Text>
+
+          <View style={styles.listRow}>
+            <View style={styles.listRowLeft}>
+              <Ionicons name="location-outline" size={20} color={colors.textMain} />
+              <View>
+                <Text style={styles.listRowTitle}>Lokasi Presisi (LBS)</Text>
+                <Text style={styles.listRowSub}>
+                  Kalkulasi jarak Haversine & radius duplikat 25m
+                </Text>
+              </View>
             </View>
-            <View style={styles.settingContent}>
-              <Text style={styles.settingLabel}>Izin Lokasi (LBS & Geofencing)</Text>
-              <Text style={styles.settingStatus}>
-                {locationPermGranted ? 'Diizinkan (Aktif)' : 'Belum Diizinkan'}
-              </Text>
-            </View>
-            <Ionicons
-              name={locationPermGranted ? 'checkmark-circle' : 'close-circle'}
-              size={20}
-              color={locationPermGranted ? colors.success : colors.danger}
-            />
+            <Text
+              style={[
+                styles.permStatusText,
+                { color: locationPermGranted ? colors.success : colors.textMuted },
+              ]}
+            >
+              {locationPermGranted ? 'Aktif' : 'Nonaktif'}
+            </Text>
           </View>
 
-          <View style={styles.settingItem}>
-            <View style={styles.settingIconContainer}>
-              <Ionicons name="camera-outline" size={20} color={colors.primary} />
+          <View style={styles.listRow}>
+            <View style={styles.listRowLeft}>
+              <Ionicons name="camera-outline" size={20} color={colors.textMain} />
+              <View>
+                <Text style={styles.listRowTitle}>Kamera Bukti Langsung</Text>
+                <Text style={styles.listRowSub}>
+                  Dokumentasi lapangan anti-manipulasi galeri
+                </Text>
+              </View>
             </View>
-            <View style={styles.settingContent}>
-              <Text style={styles.settingLabel}>Izin Kamera Langsung</Text>
-              <Text style={styles.settingStatus}>
-                {cameraPermGranted ? 'Diizinkan (Aktif)' : 'Belum Diizinkan'}
-              </Text>
+            <Text
+              style={[
+                styles.permStatusText,
+                { color: cameraPermGranted ? colors.success : colors.textMuted },
+              ]}
+            >
+              {cameraPermGranted ? 'Aktif' : 'Nonaktif'}
+            </Text>
+          </View>
+
+          <View style={styles.listRow}>
+            <View style={styles.listRowLeft}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={20}
+                color={colors.textMain}
+              />
+              <View>
+                <Text style={styles.listRowTitle}>Penyimpanan Terenkripsi</Text>
+                <Text style={styles.listRowSub}>
+                  Sesi diamankan via hardware SecureStore
+                </Text>
+              </View>
             </View>
-            <Ionicons
-              name={cameraPermGranted ? 'checkmark-circle' : 'close-circle'}
-              size={20}
-              color={cameraPermGranted ? colors.success : colors.danger}
-            />
+            <Text style={[styles.permStatusText, { color: colors.verified }]}>
+              Terlindungi
+            </Text>
           </View>
         </View>
 
-        {/* 5. Aksi Masuk / Keluar */}
-        <Text style={styles.sectionHeader}>Akun & Keamanan</Text>
-        <View style={styles.settingsGroup}>
-          {isAuthenticated ? (
+        {/* 4. Sesi Akun */}
+        {isAuthenticated && (
+          <View style={styles.listSection}>
+            <Text style={styles.sectionEyebrow}>SESI AKUN</Text>
             <Pressable
-              style={({ pressed }) => [styles.logoutItem, pressed && styles.btnPressed]}
+              style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}
               onPress={handleSignOut}
             >
-              <Ionicons name="log-out-outline" size={20} color={colors.danger} />
-              <Text style={styles.logoutText}>Keluar dari Akun</Text>
+              <View style={styles.listRowLeft}>
+                <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+                <Text style={[styles.listRowTitle, { color: colors.danger }]}>
+                  Keluar dari Akun
+                </Text>
+              </View>
             </Pressable>
-          ) : (
-            <Pressable
-              style={({ pressed }) => [styles.loginItem, pressed && styles.btnPressed]}
-              onPress={() => setAuthSheetVisible(true)}
-            >
-              <Ionicons name="log-in-outline" size={20} color={colors.primary} />
-              <Text style={styles.loginItemText}>Masuk dengan Akun Kampus</Text>
-            </Pressable>
-          )}
-        </View>
+          </View>
+        )}
       </ScrollView>
 
-      {/* Auth Sheet Modal */}
       <AuthSheet
         visible={authSheetVisible}
         onClose={() => setAuthSheetVisible(false)}
-        title="Masuk ke Akun MAMORI"
-        subtitle="Masuk dengan Google atau Email Kampus untuk mengakses seluruh fitur pelaporan."
+        title="Masuk ke Mamori"
+        subtitle="Gunakan akun Google atau email kampus Anda untuk melaporkan temuan dan memantau tindak lanjut."
       />
     </View>
   );
@@ -271,228 +311,173 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.md,
-    backgroundColor: colors.surface,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.surface,
   },
   headerTitle: {
-    fontSize: typography.size.lg,
+    fontSize: 22,
     fontWeight: typography.weight.bold,
     color: colors.textMain,
+    letterSpacing: -0.5,
   },
   scrollContent: {
-    padding: spacing.md,
-    paddingBottom: 80,
-    gap: spacing.md,
+    paddingBottom: 40,
   },
-  profileCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
+  profileHero: {
     padding: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
   },
-  avatarCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  profileMeta: {
-    flex: 1,
-  },
-  userName: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  userEmail: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    marginTop: 1,
-  },
-  roleBadgeRow: {
-    marginTop: spacing.xs,
-  },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.xs,
-    gap: 4,
-    alignSelf: 'flex-start',
-  },
-  verifiedBadgeText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
-  },
-  unverifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.warningLight,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.xs,
-    gap: 4,
-    alignSelf: 'flex-start',
-  },
-  unverifiedBadgeText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
-    color: colors.warning,
-  },
-  guestBadge: {
-    backgroundColor: colors.surfaceSubtle,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.xs,
-    alignSelf: 'flex-start',
-  },
-  guestBadgeText: {
-    fontSize: 10,
-    color: colors.textMuted,
-  },
-  campusVerifyBox: {
-    backgroundColor: colors.primaryLight,
-    borderRadius: radii.xl,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    gap: spacing.xs,
-  },
-  verifyTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  verifyTitle: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
-  },
-  verifyDesc: {
-    fontSize: typography.size.xs,
-    color: colors.textMain,
-    lineHeight: 18,
-  },
-  startVerifyBtn: {
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    marginTop: spacing.xs,
+    marginBottom: 14,
   },
-  startVerifyText: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
-  },
-  verifyForm: {
-    gap: spacing.xs,
-    marginTop: spacing.xs,
-  },
-  verifyInput: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: typography.size.xs,
+  avatarLarge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
-  },
-  verifySubmitBtn: {
-    backgroundColor: colors.primary,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    alignItems: 'center',
-  },
-  verifySubmitText: {
-    color: colors.textInverse,
-    fontWeight: typography.weight.bold,
-    fontSize: typography.size.xs,
-  },
-  sectionHeader: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginTop: spacing.sm,
-    marginLeft: spacing.xs,
-  },
-  settingsGroup: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
-  settingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    gap: spacing.md,
-  },
-  settingIconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.md,
-    backgroundColor: colors.primaryLight,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  settingContent: {
-    flex: 1,
+  avatarLargeText: {
+    fontSize: 22,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
   },
-  settingLabel: {
-    fontSize: typography.size.sm,
+  statsRow: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginLeft: spacing.lg,
+  },
+  statCol: {
+    alignItems: 'center',
+  },
+  statNumber: {
+    fontSize: 17,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+  },
+  statLabel: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  bioBlock: {
+    marginBottom: 14,
+  },
+  nameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  userName: {
+    fontSize: 16,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+  },
+  userHandle: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  primaryProfileBtn: {
+    height: 40,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  primaryProfileBtnText: {
+    fontSize: 13.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textInverse,
+  },
+  outlineProfileBtn: {
+    height: 40,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderDark,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  outlineProfileBtnText: {
+    fontSize: 13.5,
     fontWeight: typography.weight.semibold,
     color: colors.textMain,
   },
-  settingStatus: {
-    fontSize: typography.size.xs,
+  verifySection: {
+    padding: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.surfaceSubtle,
+    gap: 10,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+    marginBottom: 2,
+  },
+  flatInput: {
+    height: 42,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: colors.textMain,
+  },
+  listSection: {
+    paddingTop: 18,
+  },
+  sectionEyebrow: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMuted,
+    letterSpacing: 0.6,
+    paddingHorizontal: spacing.lg,
+    marginBottom: 6,
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  listRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    paddingRight: 12,
+  },
+  listRowTitle: {
+    fontSize: 14,
+    fontWeight: typography.weight.medium,
+    color: colors.textMain,
+  },
+  listRowSub: {
+    fontSize: 12,
     color: colors.textMuted,
     marginTop: 1,
   },
-  logoutItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.md,
-    gap: spacing.sm,
+  permStatusText: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.semibold,
   },
-  logoutText: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.bold,
-    color: colors.danger,
-  },
-  loginItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  loginItemText: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
-  },
-  btnPressed: {
-    opacity: 0.8,
+  pressed: {
+    opacity: 0.75,
   },
 });
