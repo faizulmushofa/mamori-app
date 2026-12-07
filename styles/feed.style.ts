@@ -123,6 +123,43 @@ export const createStyles = (colors: ThemeColors) =>
     fontWeight: typography.weight.bold,
     color: colors.textMain,
   },
+  compactCatStrip: {
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  compactCatContent: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 7,
+    gap: 8,
+    alignItems: 'center',
+  },
+  compactCatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  compactCatChipActive: {
+    backgroundColor: colors.verifiedLight,
+    borderColor: colors.verified,
+  },
+  compactCatText: {
+    fontSize: 12,
+    fontWeight: typography.weight.medium,
+    color: colors.textMuted,
+  },
+  compactCatTextActive: {
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
   switcherRow: {
     flexDirection: 'row',
     backgroundColor: colors.surface,

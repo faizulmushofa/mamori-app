@@ -7,10 +7,13 @@ import {
   TextInput,
   Alert,
   Switch,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/profile.style';
 import type { ThemePreference } from '../../styles/theme';
 import { useAuth } from '../../hooks/useAuth';
@@ -28,6 +31,7 @@ import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBann
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { colors, themePreference, setThemePreference } = useTheme();
+  const { feedMaxWidth } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
   const { profile, isAuthenticated, signOut } = useAuth();
 
@@ -110,15 +114,29 @@ export default function ProfileScreen() {
     .toUpperCase();
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={styles.container}
+    >
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
-        <Text style={styles.headerTitle}>Profil</Text>
+        <Text
+          style={[
+            styles.headerTitle,
+            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          ]}
+        >
+          Profil
+        </Text>
       </View>
 
       <SyncAndOfflineBanner />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+        ]}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.profileHero}>
@@ -167,6 +185,8 @@ export default function ProfileScreen() {
 
           {!isAuthenticated ? (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Masuk atau daftar akun sivitas UMM"
               style={({ pressed }) => [
                 styles.primaryProfileBtn,
                 pressed && styles.pressed,
@@ -180,6 +200,8 @@ export default function ProfileScreen() {
           ) : (
             !profile?.isCampusVerified && (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showVerifyForm ? 'Tutup form verifikasi NIM' : 'Buka form verifikasi NIM UMM'}
                 style={styles.outlineProfileBtn}
                 onPress={() => setShowVerifyForm((prev) => !prev)}
               >
@@ -212,6 +234,8 @@ export default function ProfileScreen() {
               autoCapitalize="none"
             />
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Simpan verifikasi identitas mahasiswa"
               style={styles.primaryProfileBtn}
               onPress={handleVerifyCampus}
             >
@@ -289,6 +313,8 @@ export default function ProfileScreen() {
               </View>
             </View>
             <Switch
+              accessibilityLabel="Simulasi sinyal terputus offline"
+              accessibilityRole="switch"
               value={simulateOffline}
               onValueChange={() =>
                 toggleSimulateOffline({
@@ -369,6 +395,8 @@ export default function ProfileScreen() {
           <View style={styles.listSection}>
             <Text style={styles.sectionEyebrow}>SESI AKUN</Text>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Keluar dari akun MAMORI"
               style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}
               onPress={handleSignOut}
             >
@@ -389,6 +417,6 @@ export default function ProfileScreen() {
         title="Masuk ke Mamori"
         subtitle="Gunakan akun Google atau email sivitas UMM untuk melaporkan temuan dan memantau tindak lanjut."
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }

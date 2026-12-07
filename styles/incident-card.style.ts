@@ -4,6 +4,8 @@ import { radii, spacing, typography, type ThemeColors } from './theme';
 export const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     postContainer: {
+      width: '100%',
+      alignSelf: 'center',
       backgroundColor: colors.surface,
       borderBottomWidth: 1,
       borderBottomColor: colors.hairline,
@@ -93,6 +95,7 @@ export const createStyles = (colors: ThemeColors) =>
       position: 'relative',
       justifyContent: 'center',
       alignItems: 'center',
+      overflow: 'hidden',
     },
     mediaImage: {
       width: '100%',

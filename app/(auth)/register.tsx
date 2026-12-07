@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/auth.style';
 import { supabase } from '../../lib/supabase';
 
@@ -24,6 +25,7 @@ export default function RegisterScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { authMaxWidth } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
 
   const [fullName, setFullName] = useState<string>('');
@@ -114,8 +116,11 @@ export default function RegisterScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <View style={{ width: '100%', maxWidth: authMaxWidth, alignSelf: 'center' }}>
         <View style={styles.topNavRow}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
             style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
             onPress={() => router.back()}
           >
@@ -287,10 +292,15 @@ export default function RegisterScreen() {
         <View style={styles.footer}>
           <View style={styles.inlineFooterRow}>
             <Text style={styles.footerPrompt}>Sudah punya akun? </Text>
-            <Pressable onPress={() => router.push('/(auth)/login')}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Masuk dengan akun yang sudah ada"
+              onPress={() => router.push('/(auth)/login')}
+            >
               <Text style={styles.footerLink}>Masuk di sini</Text>
             </Pressable>
           </View>
+        </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

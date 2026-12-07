@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/my-reports.style';
 import { useAuth } from '../../hooks/useAuth';
 import { useMamoriStore } from '../../stores/useMamoriStore';
@@ -26,6 +27,7 @@ import type {
 } from '../../lib/types/incident.types';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
+import { ReportSkeletonList } from '../../components/common/SkeletonLoader';
 
 /**
  * Tab 4: Aktivitas Laporan Saya & Antrean Draf Offline Terhubung ke Zustand Store
@@ -34,6 +36,7 @@ export default function MyReportsScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { feedMaxWidth } = useResponsiveLayout();
   const { isAuthenticated, user, profile } = useAuth();
   const [activeTab, setActiveTab] = useState<'submitted' | 'drafts'>('submitted');
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
@@ -98,8 +101,11 @@ export default function MyReportsScreen() {
 
       <SyncAndOfflineBanner />
 
-      <View style={styles.switcherRow}>
+      <View style={[styles.switcherRow, { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' }]}>
         <Pressable
+          accessibilityRole="tab"
+          accessibilityLabel="Laporan terkirim"
+          accessibilityState={{ selected: activeTab === 'submitted' }}
           style={styles.switcherTab}
           onPress={() => setActiveTab('submitted')}
         >
@@ -115,6 +121,9 @@ export default function MyReportsScreen() {
         </Pressable>
 
         <Pressable
+          accessibilityRole="tab"
+          accessibilityLabel="Draf tersimpan"
+          accessibilityState={{ selected: activeTab === 'drafts' }}
           style={styles.switcherTab}
           onPress={() => {
             setActiveTab('drafts');
@@ -143,6 +152,8 @@ export default function MyReportsScreen() {
               perbaikan selesai secara real-time.
             </Text>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Masuk ke akun MAMORI"
               style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
               onPress={() => setAuthSheetVisible(true)}
             >
@@ -160,7 +171,7 @@ export default function MyReportsScreen() {
               const catMeta = CATEGORY_METADATA[item.category];
 
               return (
-                <View style={styles.itemRow}>
+                <View style={[styles.itemRow, { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' }]}>
                   <View style={styles.itemHeaderWithMedia}>
                     <View style={styles.itemThumbWrap}>
                       {item.photoUrl ? (
@@ -262,11 +273,7 @@ export default function MyReportsScreen() {
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             isLoadingDrafts ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.primary}
-                style={{ marginTop: 48 }}
-              />
+              <ReportSkeletonList count={3} />
             ) : (
               <View style={styles.emptyCenter}>
                 <Ionicons name="bookmark-outline" size={32} color={colors.textLight} />
@@ -285,7 +292,7 @@ export default function MyReportsScreen() {
             const catMeta = CATEGORY_METADATA[cat] || CATEGORY_METADATA.lainnya;
 
             return (
-              <View style={styles.itemRow}>
+              <View style={[styles.itemRow, { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' }]}>
                 <View style={styles.itemTopMeta}>
                   <Text style={styles.itemCategory}>
                     {catMeta.label} • Antrean Auto-Sync
@@ -308,6 +315,8 @@ export default function MyReportsScreen() {
 
                 <View style={styles.draftActions}>
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Hapus draf ${catMeta.label}`}
                     style={styles.deleteBtn}
                     onPress={() => handleDeleteDraft(item.id)}
                   >
@@ -315,6 +324,9 @@ export default function MyReportsScreen() {
                   </Pressable>
 
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Sinkronkan draf laporan"
+                    accessibilityState={{ disabled: isSyncing }}
                     disabled={isSyncing}
                     style={styles.syncBtn}
                     onPress={handleManualSyncAll}

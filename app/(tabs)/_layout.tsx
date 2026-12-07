@@ -4,11 +4,15 @@ import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/tabs.style';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 8);
+  const { isCompactHeight, feedMaxWidth, width } = useResponsiveLayout();
+  const bottomPadding = Math.max(insets.bottom, isCompactHeight ? 4 : 8);
+  const horizontalPad =
+    width > feedMaxWidth ? Math.round((width - feedMaxWidth) / 2) : 0;
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
@@ -22,8 +26,10 @@ export default function TabLayout() {
         tabBarStyle: [
           styles.tabBar,
           {
-            height: 52 + bottomPadding,
+            height: (isCompactHeight ? 42 : 52) + bottomPadding,
+            paddingTop: isCompactHeight ? 3 : 6,
             paddingBottom: bottomPadding,
+            paddingHorizontal: horizontalPad,
           },
         ],
       }}
@@ -70,8 +76,17 @@ export default function TabLayout() {
                 pressed && styles.buttonPressed,
               ]}
             >
-              <View style={styles.createButtonBox}>
-                <Ionicons name="add" size={24} color={colors.textInverse} />
+              <View
+                style={[
+                  styles.createButtonBox,
+                  isCompactHeight && { width: 38, height: 28 },
+                ]}
+              >
+                <Ionicons
+                  name="add"
+                  size={isCompactHeight ? 21 : 24}
+                  color={colors.textInverse}
+                />
               </View>
             </Pressable>
           ),

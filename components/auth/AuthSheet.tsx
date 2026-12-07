@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/auth-sheet.style';
 
 interface AuthSheetProps {
@@ -27,6 +28,7 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { modalMaxWidth } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
 
   const handleEmailLogin = () => {
@@ -47,12 +49,22 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tutup panel masuk"
+          style={styles.backdrop}
+          onPress={onClose}
+        />
 
         <View
           style={[
             styles.sheetContainer,
-            { paddingBottom: Math.max(insets.bottom, 24) },
+            {
+              paddingBottom: Math.max(insets.bottom, 24),
+              maxWidth: modalMaxWidth,
+              width: '100%',
+              alignSelf: 'center',
+            },
           ]}
         >
           <View style={styles.handleBar} />
@@ -62,6 +74,8 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({
 
           <View style={styles.buttonStack}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Masuk dengan email kampus"
               style={({ pressed }) => [
                 styles.primaryBtn,
                 pressed && styles.pressed,
@@ -73,6 +87,8 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({
             </Pressable>
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Lanjutkan masuk dengan Google"
               style={({ pressed }) => [
                 styles.outlineBtn,
                 pressed && styles.pressed,
@@ -85,12 +101,19 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({
 
             <View style={styles.registerRow}>
               <Text style={styles.registerPrompt}>Belum punya akun? </Text>
-              <Pressable onPress={handleRegister} hitSlop={8}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Daftar akun mahasiswa baru"
+                onPress={handleRegister}
+                hitSlop={8}
+              >
                 <Text style={styles.registerLink}>Daftar Mahasiswa Baru</Text>
               </Pressable>
             </View>
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tutup dan lanjutkan sebagai tamu"
               style={({ pressed }) => [styles.guestBtn, pressed && styles.pressed]}
               onPress={onClose}
             >

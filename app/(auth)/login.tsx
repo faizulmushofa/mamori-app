@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/auth.style';
 import { supabase } from '../../lib/supabase';
 
@@ -25,6 +26,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { authMaxWidth } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
 
   const [email, setEmail] = useState<string>('');
@@ -106,6 +108,7 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <View style={{ width: '100%', maxWidth: authMaxWidth, alignSelf: 'center' }}>
         <View style={styles.brandHeader}>
           <View style={styles.logoBox}>
             <Ionicons
@@ -223,11 +226,14 @@ export default function LoginScreen() {
           </View>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tetap jelajahi sebagai tamu"
             style={({ pressed }) => [styles.guestBtn, pressed && styles.pressed]}
             onPress={() => router.replace('/(tabs)')}
           >
             <Text style={styles.guestBtnText}>Tetap Jelajahi sebagai Tamu</Text>
           </Pressable>
+        </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
