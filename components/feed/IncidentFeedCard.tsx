@@ -1,13 +1,10 @@
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
+import { colors, spacing, radii, typography } from '../../constants/tokens';
 import {
-  CATEGORY_METADATA,
-  SEVERITY_METADATA,
   STATUS_METADATA,
   type IncidentItem,
-  type IncidentCategory,
 } from '../../types/incident';
 import { formatDistance } from '../../lib/actions/geo.actions';
 
@@ -20,28 +17,24 @@ interface IncidentFeedCardProps {
   onPressDetails?: (incident: IncidentItem) => void;
 }
 
-const getCategoryVectorIcon = (category: IncidentCategory) => {
-  switch (category) {
-    case 'bencana':
-      return 'warning-outline' as const;
-    case 'drainase':
-      return 'water-outline' as const;
-    case 'listrik':
-      return 'flash-outline' as const;
-    case 'pohon':
-      return 'leaf-outline' as const;
-    case 'kebersihan':
-      return 'trash-outline' as const;
-    case 'fasilitas':
-      return 'construct-outline' as const;
-    default:
-      return 'alert-circle-outline' as const;
-  }
-};
+function formatRelativeTime(isoString: string): string {
+  const diffMs = Date.now() - new Date(isoString).getTime();
+  const minutes = Math.max(1, Math.floor(diffMs / 60000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}j`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}h`;
+  return new Date(isoString).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
 
 /**
- * Postingan Laporan Insiden Bergaya Instagram + Quora (PRD F-10 & F-20)
- * Menggunakan React.memo untuk menjamin 60 FPS saat scrolling daftar.
+ * Komponen Postingan Full-Bleed Bergaya Instagram x Quora (Clean Monochrome Editorial)
+ * Tanpa kotak kaku berbingkai; mengutamakan tipografi tajam, foto proporsional 4:3,
+ * dan baris aksi tipis bernuansa sosial-akademik.
  */
 export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFeedCard({
   incident,
@@ -51,11 +44,12 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
   onOpenMap,
   onPressDetails,
 }) {
-  const categoryMeta = CATEGORY_METADATA[incident.category];
-  const severityMeta = SEVERITY_METADATA[incident.severity];
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
   const statusMeta = STATUS_METADATA[incident.status];
 
-  // Inisial avatar pelapor
   const reporterInitials = incident.reporterName
     .split(' ')
     .slice(0, 2)
@@ -63,171 +57,195 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
     .join('')
     .toUpperCase();
 
+  const relativeTime = formatRelativeTime(incident.createdAt);
+  const placeName = incident.locationLabel || 'Area Kampus';
+  const subtitleLocation =
+    distanceMeters != null
+      ? `${placeName} • ${formatDistance(distanceMeters)} dari Anda`
+      : placeName;
+
   return (
-    <View style={styles.card}>
-      {/* 1. Header Postingan: Avatar, Nama, Waktu, & Kategori */}
-      <View style={styles.header}>
-        <View style={styles.reporterInfo}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{reporterInitials}</Text>
+    <View style={styles.postContainer}>
+      {/* 1. Header Penulis ala Instagram */}
+      <View style={styles.authorHeader}>
+        <View style={styles.authorLeft}>
+          <View style={styles.avatarWrap}>
+            {incident.reporterAvatarUrl && !avatarFailed ? (
+              <Image
+                source={{ uri: incident.reporterAvatarUrl }}
+                style={styles.avatarImage}
+                onError={() => setAvatarFailed(true)}
+              />
+            ) : (
+              <Text style={styles.avatarInitials}>{reporterInitials}</Text>
+            )}
           </View>
-          <View style={styles.reporterMeta}>
-            <View style={styles.nameRow}>
-              <Text style={styles.reporterName} numberOfLines={1}>
+
+          <View style={styles.authorMeta}>
+            <View style={styles.authorNameRow}>
+              <Text style={styles.authorName} numberOfLines={1}>
                 {incident.reporterName}
               </Text>
-              {incident.verifiedBy && (
+              {incident.verifiedBy === 'resmi' && (
                 <Ionicons
                   name="checkmark-circle"
-                  size={14}
-                  color={colors.primary}
-                  style={styles.verifiedIcon}
+                  size={15}
+                  color={colors.verified}
                 />
               )}
+              <Text style={styles.dotSeparator}>•</Text>
+              <Text style={styles.timeText}>{relativeTime}</Text>
             </View>
-            <Text style={styles.timestamp}>
-              {new Date(incident.createdAt).toLocaleDateString('id-ID', {
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+
+            <Text style={styles.locationSubtext} numberOfLines={1}>
+              {subtitleLocation}
             </Text>
           </View>
         </View>
 
-        <View style={styles.headerBadges}>
-          <View
-            style={[
-              styles.categoryBadge,
-              { backgroundColor: categoryMeta.bgColor, borderColor: categoryMeta.color },
-            ]}
-          >
-            <Ionicons
-              name={getCategoryVectorIcon(incident.category)}
-              size={12}
-              color={categoryMeta.color}
-            />
-            <Text style={[styles.categoryBadgeText, { color: categoryMeta.color }]}>
-              {categoryMeta.label}
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: statusMeta.bgColor },
-            ]}
-          >
-            <View
-              style={[styles.statusDot, { backgroundColor: statusMeta.color }]}
-            />
-            <Text style={[styles.statusBadgeText, { color: statusMeta.color }]}>
-              {statusMeta.label}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* 2. Gambar Bukti dengan Watermark GPS & Waktu (PRD F-09) */}
-      <View style={styles.mediaContainer}>
-        {incident.photoUrl ? (
-          <Image
-            source={{ uri: incident.photoUrl }}
-            style={styles.image}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={styles.imagePlaceholder}>
-            <Ionicons name="image-outline" size={36} color={colors.borderDark} />
-            <Text style={styles.imagePlaceholderText}>Bukti Foto Lapangan</Text>
-          </View>
-        )}
-
-        {/* Overlay Watermark Terverifikasi (F-09) */}
-        <View style={styles.watermarkOverlay}>
-          <View style={styles.watermarkRow}>
-            <Ionicons name="location" size={11} color={colors.textInverse} />
-            <Text style={styles.watermarkText}>
-              {incident.coordinates.latitude.toFixed(5)},{' '}
-              {incident.coordinates.longitude.toFixed(5)}
-            </Text>
-          </View>
-          <Text style={styles.watermarkText}>
-            MAMORI VERIFIED • {new Date(incident.createdAt).toLocaleDateString('id-ID')}
+        {/* Satu Status Pill Minimalis */}
+        <View
+          style={[
+            styles.statusPill,
+            { backgroundColor: statusMeta.bgColor },
+          ]}
+        >
+          <Text style={[styles.statusPillText, { color: statusMeta.color }]}>
+            {statusMeta.label}
           </Text>
         </View>
-
-        {/* Warning Jalur Evakuasi */}
-        {incident.evacuationBarrier && (
-          <View style={styles.barrierBanner}>
-            <Ionicons name="warning" size={13} color={colors.textInverse} />
-            <Text style={styles.barrierBannerText}>Menghalangi Jalur Evakuasi</Text>
-          </View>
-        )}
       </View>
 
-      {/* 3. Konten Masalah */}
+      {/* 2. Blok Narasi Masalah ala Quora */}
       <Pressable
-        onPress={() => onPressDetails?.(incident)}
-        style={styles.contentBody}
+        onPress={() => {
+          if (onPressDetails) onPressDetails(incident);
+          else setExpanded((prev) => !prev);
+        }}
+        style={styles.narrativeBlock}
       >
-        <Text style={styles.title}>{incident.title}</Text>
-        <Text style={styles.description} numberOfLines={3}>
+        <Text style={styles.postTitle}>{incident.title}</Text>
+        <Text
+          style={styles.postDescription}
+          numberOfLines={expanded ? undefined : 3}
+        >
           {incident.description}
         </Text>
       </Pressable>
 
-      {/* 4. Footer Aksi: Upvote ("Masih ada di sini") ala Quora & Buka Peta */}
-      <View style={styles.footer}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.upvoteButton,
-            hasUpvoted && styles.upvoteButtonActive,
-            pressed && styles.btnPressed,
-          ]}
-          onPress={() => onUpvote(incident.id)}
-        >
-          <Ionicons
-            name={hasUpvoted ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
-            size={18}
-            color={hasUpvoted ? colors.textInverse : colors.primary}
+      {/* 3. Foto Bukti Full-Bleed 4:3 ala Instagram */}
+      <Pressable
+        onPress={() => onPressDetails?.(incident)}
+        style={styles.mediaFrame}
+      >
+        {incident.photoUrl && !photoFailed ? (
+          <Image
+            source={{ uri: incident.photoUrl }}
+            style={styles.mediaImage}
+            resizeMode="cover"
+            onError={() => setPhotoFailed(true)}
           />
-          <Text
-            style={[
-              styles.upvoteButtonText,
-              hasUpvoted && styles.upvoteButtonTextActive,
-            ]}
-          >
-            Masih ada di sini
+        ) : (
+          <View style={styles.mediaFallback}>
+            <Ionicons name="camera-outline" size={28} color={colors.textLight} />
+            <Text style={styles.mediaFallbackText}>
+              Dokumentasi Lapangan Terlampir
+            </Text>
+          </View>
+        )}
+
+        {/* Indikator Darurat Jalur Evakuasi (Hanya jika relevan) */}
+        {incident.evacuationBarrier && (
+          <View style={styles.evacPill}>
+            <Text style={styles.evacPillText}>Jalur Evakuasi</Text>
+          </View>
+        )}
+
+        {/* Glass Pill Watermark GPS Minimalis di Kiri Bawah */}
+        <View style={styles.gpsGlassPill}>
+          <Ionicons name="location-outline" size={12} color={colors.textInverse} />
+          <Text style={styles.gpsGlassText}>
+            GPS Terverifikasi • {incident.coordinates.latitude.toFixed(4)},{' '}
+            {incident.coordinates.longitude.toFixed(4)}
           </Text>
-          <View
-            style={[
-              styles.upvoteCounter,
-              hasUpvoted && styles.upvoteCounterActive,
+        </View>
+      </Pressable>
+
+      {/* 4. Baris Aksi Bersih (Quora Upvote + Diskusi + Lihat Peta) */}
+      <View style={styles.actionBar}>
+        <View style={styles.actionLeftGroup}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Konfirmasi masalah masih ada di lokasi"
+            style={({ pressed }) => [
+              styles.upvoteCapsule,
+              hasUpvoted && styles.upvoteCapsuleActive,
+              pressed && styles.pressedState,
             ]}
+            onPress={() => onUpvote(incident.id)}
           >
+            <Ionicons
+              name="caret-up"
+              size={14}
+              color={hasUpvoted ? colors.textInverse : colors.textMain}
+            />
             <Text
               style={[
-                styles.upvoteCounterText,
-                hasUpvoted && styles.upvoteCounterTextActive,
+                styles.upvoteLabel,
+                hasUpvoted && styles.upvoteLabelActive,
+              ]}
+            >
+              Masih ada
+            </Text>
+            <Text
+              style={[
+                styles.upvoteDivider,
+                hasUpvoted && styles.upvoteLabelActive,
+              ]}
+            >
+              ·
+            </Text>
+            <Text
+              style={[
+                styles.upvoteCount,
+                hasUpvoted && styles.upvoteLabelActive,
               ]}
             >
               {incident.confirmationsCount}
             </Text>
-          </View>
-        </Pressable>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Lihat detail dan tindak lanjut"
+            style={({ pressed }) => [
+              styles.commentBtn,
+              pressed && styles.pressedState,
+            ]}
+            onPress={() => onPressDetails?.(incident)}
+          >
+            <Ionicons
+              name="chatbubble-outline"
+              size={18}
+              color={colors.secondary}
+            />
+            <Text style={styles.commentCountText}>
+              {incident.commentsCount ?? 2}
+            </Text>
+          </Pressable>
+        </View>
 
         <Pressable
-          style={({ pressed }) => [styles.mapActionBtn, pressed && styles.btnPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Lihat titik insiden di peta"
+          style={({ pressed }) => [
+            styles.mapLinkBtn,
+            pressed && styles.pressedState,
+          ]}
           onPress={() => onOpenMap(incident)}
         >
-          <Ionicons name="navigate-outline" size={15} color={colors.primary} />
-          <Text style={styles.mapActionBtnText}>
-            {distanceMeters != null
-              ? `${formatDistance(distanceMeters)} • Peta`
-              : 'Lihat di Peta'}
-          </Text>
+          <Ionicons name="location-outline" size={16} color={colors.textMain} />
+          <Text style={styles.mapLinkText}>Lihat Peta</Text>
         </Pressable>
       </View>
     </View>
@@ -235,252 +253,223 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
 });
 
 const styles = StyleSheet.create({
-  card: {
+  postContainer: {
     backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-    ...shadows.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
   },
-  header: {
+  authorHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm + 2,
+    gap: spacing.sm,
   },
-  reporterInfo: {
+  authorLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
     flex: 1,
+    gap: 10,
   },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.primaryLight,
+  avatarWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.hairline,
   },
-  avatarText: {
-    fontSize: 12,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
-  reporterMeta: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  reporterName: {
-    fontSize: typography.size.sm,
+  avatarInitials: {
+    fontSize: 13,
     fontWeight: typography.weight.bold,
     color: colors.textMain,
   },
-  verifiedIcon: {
-    marginTop: 1,
+  authorMeta: {
+    flex: 1,
   },
-  timestamp: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-  },
-  headerBadges: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  categoryBadge: {
+  authorNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radii.xs,
-    borderWidth: 1,
     gap: 4,
   },
-  categoryBadgeText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
+  authorName: {
+    fontSize: 14,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+    flexShrink: 1,
   },
-  mediaContainer: {
+  dotSeparator: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  timeText: {
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  locationSubtext: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+  },
+  statusPillText: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    letterSpacing: 0.1,
+  },
+  narrativeBlock: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  postTitle: {
+    fontSize: typography.size.lg,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
+    lineHeight: 23,
+    letterSpacing: -0.3,
+    marginBottom: 5,
+  },
+  postDescription: {
+    fontSize: 14,
+    color: colors.textBody,
+    lineHeight: 20,
+  },
+  mediaFrame: {
     width: '100%',
-    height: 220,
+    aspectRatio: 4 / 3,
     backgroundColor: colors.surfaceSubtle,
     position: 'relative',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  image: {
+  mediaImage: {
     width: '100%',
     height: '100%',
   },
-  imagePlaceholder: {
+  mediaFallback: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
+    gap: 6,
   },
-  imagePlaceholderText: {
+  mediaFallbackText: {
     fontSize: typography.size.xs,
     color: colors.textMuted,
   },
-  watermarkOverlay: {
+  evacPill: {
     position: 'absolute',
-    bottom: 8,
-    left: 8,
-    right: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radii.xs,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  watermarkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  watermarkText: {
-    color: colors.textInverse,
-    fontSize: 9,
-    fontFamily: typography.fontFamily.mono,
-    fontWeight: typography.weight.medium,
-  },
-  barrierBanner: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: colors.danger,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radii.xs,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    ...shadows.sm,
-  },
-  barrierBannerText: {
-    color: colors.textInverse,
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
-  },
-  contentBody: {
-    padding: spacing.md,
-  },
-  title: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    marginBottom: 4,
-  },
-  description: {
-    fontSize: typography.size.sm,
-    color: colors.textMuted,
-    lineHeight: 18,
-    marginBottom: spacing.sm,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: spacing.xs,
-  },
-  locationPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  locationPillText: {
-    fontSize: typography.size.xs,
-    color: colors.primary,
-    fontWeight: typography.weight.medium,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
+    top: 12,
+    right: 12,
+    backgroundColor: 'rgba(220, 38, 38, 0.92)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radii.full,
+  },
+  evacPillText: {
+    color: colors.textInverse,
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+    letterSpacing: 0.2,
+  },
+  gpsGlassPill: {
+    position: 'absolute',
+    bottom: 12,
+    left: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.glassDark,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  gpsGlassText: {
+    color: colors.textInverse,
+    fontSize: 11,
+    fontWeight: typography.weight.medium,
+  },
+  actionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingTop: 12,
+    paddingBottom: 14,
+  },
+  actionLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  upvoteCapsule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.borderDark,
+    backgroundColor: colors.surface,
     gap: 5,
   },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusBadgeText: {
-    fontSize: 10,
-    fontWeight: typography.weight.semibold,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surfaceSubtle,
-  },
-  upvoteButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radii.full,
-    gap: 6,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  upvoteButtonActive: {
+  upvoteCapsuleActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
-  upvoteButtonText: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
+  upvoteLabel: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
   },
-  upvoteButtonTextActive: {
+  upvoteDivider: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  upvoteCount: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  upvoteLabelActive: {
     color: colors.textInverse,
   },
-  upvoteCounter: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: radii.full,
-  },
-  upvoteCounterActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-  },
-  upvoteCounterText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
-  },
-  upvoteCounterTextActive: {
-    color: colors.textInverse,
-  },
-  mapActionBtn: {
+  commentBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.sm,
+    gap: 5,
     paddingVertical: 6,
+    paddingHorizontal: 4,
+  },
+  commentCountText: {
+    fontSize: 13,
+    fontWeight: typography.weight.medium,
+    color: colors.secondary,
+  },
+  mapLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
+    paddingVertical: 6,
+    paddingLeft: 8,
   },
-  mapActionBtnText: {
-    fontSize: typography.size.xs,
-    color: colors.textMain,
+  mapLinkText: {
+    fontSize: 13,
     fontWeight: typography.weight.semibold,
+    color: colors.textMain,
   },
-  btnPressed: {
-    opacity: 0.75,
+  pressedState: {
+    opacity: 0.7,
   },
 });

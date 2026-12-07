@@ -1,36 +1,46 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography } from '../../constants/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, radii } from '../../constants/tokens';
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 8);
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarShowLabel: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: styles.tabBar,
-        tabBarLabelStyle: styles.tabBarLabel,
+        tabBarInactiveTintColor: colors.textLight,
+        tabBarStyle: [
+          styles.tabBar,
+          {
+            height: 52 + bottomPadding,
+            paddingBottom: bottomPadding,
+          },
+        ],
       }}
     >
-      {/* Tab 1 (Paling Kiri): Lini Masa / Postingan ala IG & Quora */}
+      {/* Tab 1: Feed Utama (Instagram x Quora) */}
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Feed',
+          title: 'Beranda',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'newspaper' : 'newspaper-outline'}
-              size={22}
+              name={focused ? 'home' : 'home-outline'}
+              size={24}
               color={color as string}
             />
           ),
         }}
       />
 
-      {/* Tab 2 (Kedua Kiri): Peta LBS Interaktif */}
+      {/* Tab 2: Peta LBS Kampus Full-Screen */}
       <Tabs.Screen
         name="map"
         options={{
@@ -38,14 +48,14 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'map' : 'map-outline'}
-              size={22}
+              size={23}
               color={color as string}
             />
           ),
         }}
       />
 
-      {/* Tab 3 (Tengah): Tombol Kamera Besar Menonjol ala BRImo */}
+      {/* Tab 3: Tombol Buat Laporan (+) Minimalis ala Instagram/Threads */}
       <Tabs.Screen
         name="report"
         options={{
@@ -53,35 +63,37 @@ export default function TabLayout() {
           tabBarButton: (props) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Lapor masalah kampus baru"
+              accessibilityLabel="Buat laporan masalah kampus"
               onPress={props.onPress}
-              style={styles.elevatedButtonContainer}
+              style={({ pressed }) => [
+                styles.createButtonWrapper,
+                pressed && styles.buttonPressed,
+              ]}
             >
-              <View style={styles.elevatedButtonCircle}>
-                <Ionicons name="camera" size={26} color={colors.textInverse} />
+              <View style={styles.createButtonBox}>
+                <Ionicons name="add" size={24} color={colors.textInverse} />
               </View>
-              <Text style={styles.elevatedButtonLabel}>Lapor</Text>
             </Pressable>
           ),
         }}
       />
 
-      {/* Tab 4 (Keempat Kiri): Status Pelaporan Saya & Draf */}
+      {/* Tab 4: Laporan Saya & Draf Offline */}
       <Tabs.Screen
         name="my-reports"
         options={{
-          title: 'Laporan',
+          title: 'Laporan Saya',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'document-text' : 'document-text-outline'}
-              size={22}
+              name={focused ? 'layers' : 'layers-outline'}
+              size={24}
               color={color as string}
             />
           ),
         }}
       />
 
-      {/* Tab 5 (Paling Kanan): Profil & Pengaturan */}
+      {/* Tab 5: Profil & Verifikasi Kampus */}
       <Tabs.Screen
         name="profile"
         options={{
@@ -89,7 +101,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'person' : 'person-outline'}
-              size={22}
+              size={23}
               color={color as string}
             />
           ),
@@ -102,43 +114,27 @@ export default function TabLayout() {
 const styles = StyleSheet.create({
   tabBar: {
     backgroundColor: colors.surface,
-    borderTopColor: colors.border,
+    borderTopColor: colors.hairline,
     borderTopWidth: 1,
-    height: 64,
-    paddingBottom: 8,
     paddingTop: 6,
-    position: 'relative',
+    elevation: 0,
+    shadowOpacity: 0,
   },
-  tabBarLabel: {
-    fontSize: 10,
-    fontWeight: typography.weight.medium,
-    marginTop: 2,
-  },
-  elevatedButtonContainer: {
-    top: -16,
+  createButtonWrapper: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    flex: 1,
   },
-  elevatedButtonCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+  createButtonBox: {
+    width: 42,
+    height: 34,
+    borderRadius: radii.md,
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 3,
-    borderColor: colors.surface,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
-    elevation: 8,
   },
-  elevatedButtonLabel: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
-    color: colors.primary,
-    marginTop: 2,
+  buttonPressed: {
+    opacity: 0.75,
+    transform: [{ scale: 0.96 }],
   },
 });

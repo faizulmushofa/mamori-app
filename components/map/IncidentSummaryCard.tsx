@@ -3,12 +3,13 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
 import {
-  CATEGORY_METADATA,
-  SEVERITY_METADATA,
   STATUS_METADATA,
   type IncidentItem,
 } from '../../types/incident';
-import { formatDistance } from '../../lib/actions/geo.actions';
+import {
+  DUPLICATE_RADIUS_METERS,
+  formatDistance,
+} from '../../lib/actions/geo.actions';
 import type { Coordinates } from '../../lib/types/geo.types';
 
 interface IncidentSummaryCardProps {
@@ -21,7 +22,7 @@ interface IncidentSummaryCardProps {
 }
 
 /**
- * Bottom Sheet / Floating Card Insiden Terpilih (Pertemuan 9 & PRD F-10)
+ * Floating Bottom Sheet Ringkasan Insiden di Peta LBS (Clean Monochrome)
  */
 export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
   incident,
@@ -30,44 +31,46 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
   onCheckDuplicate,
   onClose,
 }) => {
-  const categoryMeta = CATEGORY_METADATA[incident.category];
-  const severityMeta = SEVERITY_METADATA[incident.severity];
   const statusMeta = STATUS_METADATA[incident.status];
-
-  const isNearbyWithin25m = haversineDistance != null && haversineDistance <= 25;
+  const isNearbyWithinRadius =
+    haversineDistance != null && haversineDistance <= DUPLICATE_RADIUS_METERS;
 
   return (
-    <View style={styles.card}>
-      <View style={styles.headerRow}>
-        <View style={styles.tagsGroup}>
+    <View style={styles.sheet}>
+      <View style={styles.dragHandle} />
+
+      <View style={styles.topRow}>
+        <View style={styles.pillsGroup}>
           <View
             style={[
-              styles.badge,
-              { backgroundColor: categoryMeta.bgColor, borderColor: categoryMeta.color },
+              styles.statusPill,
+              { backgroundColor: statusMeta.bgColor },
             ]}
           >
-            <Text style={[styles.badgeText, { color: categoryMeta.color }]}>
-              {categoryMeta.label}
+            {incident.verifiedBy === 'resmi' && (
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={13}
+                color={statusMeta.color}
+              />
+            )}
+            <Text style={[styles.statusPillText, { color: statusMeta.color }]}>
+              {statusMeta.label}
             </Text>
           </View>
 
-          <View
-            style={[
-              styles.badge,
-              { backgroundColor: severityMeta.bgColor, borderColor: severityMeta.color },
-            ]}
-          >
-            <Text style={[styles.badgeText, { color: severityMeta.color }]}>
-              {severityMeta.label}
-            </Text>
-          </View>
+          {incident.evacuationBarrier && (
+            <View style={styles.evacPill}>
+              <Text style={styles.evacPillText}>Jalur Evakuasi</Text>
+            </View>
+          )}
         </View>
 
         {onClose && (
           <Pressable
-            hitSlop={8}
+            hitSlop={10}
             onPress={onClose}
-            style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
+            style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
           >
             <Ionicons name="close" size={18} color={colors.textMuted} />
           </Pressable>
@@ -77,76 +80,59 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
       <Text style={styles.title} numberOfLines={2}>
         {incident.title}
       </Text>
-      <Text style={styles.description} numberOfLines={2}>
-        {incident.description}
-      </Text>
 
-      {incident.evacuationBarrier && (
-        <View style={styles.evacWarningRow}>
-          <Ionicons name="warning" size={16} color={colors.danger} />
-          <Text style={styles.evacWarningText}>
-            Menghalangi Jalur Evakuasi Kampus (Prioritas K3)
-          </Text>
-        </View>
-      )}
+      <View style={styles.metricsStrip}>
+        <Text
+          style={[
+            styles.metricText,
+            isNearbyWithinRadius && styles.metricAlertText,
+          ]}
+          numberOfLines={1}
+        >
+          {haversineDistance != null
+            ? `${formatDistance(haversineDistance)} dari Anda${
+                isNearbyWithinRadius ? ` • ≤${DUPLICATE_RADIUS_METERS}m` : ''
+              }`
+            : incident.locationLabel || 'Area Kampus'}
+        </Text>
 
-      <View style={styles.statsContainer}>
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Jarak dari Anda</Text>
-          <View style={styles.distanceRow}>
-            <Text
-              style={[
-                styles.statValue,
-                isNearbyWithin25m && styles.statValueAlert,
-              ]}
-            >
-              {formatDistance(haversineDistance)}
-            </Text>
-            {isNearbyWithin25m && (
-              <View style={styles.radiusPill}>
-                <Text style={styles.radiusPillText}>≤ 25m</Text>
-              </View>
-            )}
-          </View>
-        </View>
+        <Text style={styles.metricSeparator}>|</Text>
 
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Status Publik</Text>
-          <Text style={[styles.statValue, { color: statusMeta.color }]}>
-            {statusMeta.label}
-          </Text>
-        </View>
+        <Text style={styles.metricText} numberOfLines={1}>
+          {incident.locationLabel || 'UMM'}
+        </Text>
 
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Konfirmasi</Text>
-          <Text style={styles.statValue}>{incident.confirmationsCount} warga</Text>
-        </View>
+        <Text style={styles.metricSeparator}>|</Text>
+
+        <Text style={styles.metricText}>
+          {incident.confirmationsCount} konfirmasi
+        </Text>
       </View>
 
       <View style={styles.actionsRow}>
         {onCheckDuplicate && (
           <Pressable
             style={({ pressed }) => [
-              styles.duplicateBtn,
-              pressed && styles.btnPressed,
+              styles.secondaryBtn,
+              pressed && styles.pressed,
             ]}
             onPress={() => onCheckDuplicate(incident)}
           >
-            <Ionicons name="scan-outline" size={16} color={colors.primary} />
-            <Text style={styles.duplicateBtnText}>Uji Radius 25m</Text>
+            <Text style={styles.secondaryBtnText}>
+              Uji Radius {DUPLICATE_RADIUS_METERS}m
+            </Text>
           </Pressable>
         )}
 
         {onViewDetails && (
           <Pressable
             style={({ pressed }) => [
-              styles.detailsBtn,
-              pressed && styles.btnPressed,
+              styles.primaryBtn,
+              pressed && styles.pressed,
             ]}
             onPress={() => onViewDetails(incident)}
           >
-            <Text style={styles.detailsBtnText}>Lihat Detail</Text>
-            <Ionicons name="arrow-forward" size={14} color={colors.textInverse} />
+            <Text style={styles.primaryBtnText}>Lihat Postingan</Text>
           </Pressable>
         )}
       </View>
@@ -155,144 +141,134 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
 };
 
 const styles = StyleSheet.create({
-  card: {
+  sheet: {
     backgroundColor: colors.surface,
     borderRadius: radii.xl,
-    padding: spacing.lg,
-    ...shadows.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 10,
+    paddingBottom: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
+    ...shadows.md,
   },
-  headerRow: {
+  dragHandle: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderDark,
+    marginBottom: 10,
+  },
+  topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: 8,
   },
-  tagsGroup: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-  },
-  badge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radii.xs,
-    borderWidth: 1,
-  },
-  badgeText: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-  },
-  closeBtn: {
-    padding: spacing.xs,
-    borderRadius: radii.full,
-    backgroundColor: colors.surfaceSubtle,
-  },
-  title: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    marginBottom: 4,
-  },
-  description: {
-    fontSize: typography.size.sm,
-    color: colors.textMuted,
-    lineHeight: 18,
-    marginBottom: spacing.md,
-  },
-  evacWarningRow: {
+  pillsGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.dangerLight,
-    padding: spacing.sm,
-    borderRadius: radii.md,
-    marginBottom: spacing.md,
-    gap: spacing.xs,
-  },
-  evacWarningText: {
-    color: colors.danger,
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.semibold,
+    gap: 6,
+    flexWrap: 'wrap',
     flex: 1,
   },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surfaceSubtle,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  statBox: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statLabel: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    marginBottom: 2,
-  },
-  statValue: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  statValueAlert: {
-    color: colors.danger,
-  },
-  distanceRow: {
+  statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
   },
-  radiusPill: {
+  statusPillText: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
+  },
+  evacPill: {
     backgroundColor: colors.dangerLight,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: radii.xs,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
   },
-  radiusPillText: {
-    fontSize: 9,
+  evacPillText: {
+    fontSize: 11,
+    fontWeight: typography.weight.semibold,
     color: colors.danger,
+  },
+  closeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceSubtle,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 16.5,
     fontWeight: typography.weight.bold,
+    color: colors.textMain,
+    lineHeight: 22,
+    letterSpacing: -0.2,
+    marginBottom: 10,
+  },
+  metricsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.hairline,
+    marginBottom: 12,
+    gap: 6,
+  },
+  metricText: {
+    fontSize: 12,
+    color: colors.secondary,
+    fontWeight: typography.weight.medium,
+    flexShrink: 1,
+  },
+  metricAlertText: {
+    color: colors.danger,
+    fontWeight: typography.weight.semibold,
+  },
+  metricSeparator: {
+    fontSize: 12,
+    color: colors.borderDark,
   },
   actionsRow: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: 10,
   },
-  duplicateBtn: {
+  secondaryBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
+    height: 42,
+    borderRadius: radii.sm,
     borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight,
-    gap: spacing.xs,
-  },
-  duplicateBtnText: {
-    color: colors.primary,
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.semibold,
-  },
-  detailsBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+    borderColor: colors.borderDark,
+    backgroundColor: colors.surface,
     justifyContent: 'center',
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
+    alignItems: 'center',
+  },
+  secondaryBtnText: {
+    fontSize: 13.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  primaryBtn: {
+    flex: 1.15,
+    height: 42,
+    borderRadius: radii.sm,
     backgroundColor: colors.primary,
-    gap: spacing.xs,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  detailsBtnText: {
+  primaryBtnText: {
+    fontSize: 13.5,
+    fontWeight: typography.weight.semibold,
     color: colors.textInverse,
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
   },
-  btnPressed: {
-    opacity: 0.8,
+  pressed: {
+    opacity: 0.75,
   },
 });

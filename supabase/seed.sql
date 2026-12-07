@@ -109,85 +109,85 @@ values
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'admin', true)
 on conflict (user_id, role) do update set is_primary = true;
 
--- 3. DATA KESIAPSIAGAAN KAMPUS (P0)
+-- 3. DATA KESIAPSIAGAAN KAMPUS (P0) — UMM Kampus III Terpadu (Tlogomas, Malang)
 -- Aset Kesiapsiagaan Statis (Titik Kumpul, APAR, P3K, AED, Tangga Darurat)
 insert into public.safety_assets (name, asset_type, geometry, condition_status)
 values
   (
-    'Titik Kumpul Utama Lapangan Rektorat',
+    'Titik Kumpul Utama Helipad UMM Kampus III',
     'assembly_point',
-    extensions.st_setsrid(extensions.st_makepoint(110.4091, -7.7705), 4326),
+    extensions.st_setsrid(extensions.st_makepoint(112.59665, -7.92075), 4326),
     'good'
   ),
   (
-    'Titik Kumpul Parkir Barat',
+    'Titik Kumpul Pelataran UMM Dome',
     'assembly_point',
-    extensions.st_setsrid(extensions.st_makepoint(110.4075, -7.7712), 4326),
+    extensions.st_setsrid(extensions.st_makepoint(112.59585, -7.92365), 4326),
     'good'
   ),
   (
-    'APAR Lobi Gedung Kuliah Terpadu',
+    'APAR Lobi Utama GKB I',
     'apar',
-    extensions.st_setsrid(extensions.st_makepoint(110.4085, -7.7708), 4326),
+    extensions.st_setsrid(extensions.st_makepoint(112.59820, -7.92080), 4326),
     'good'
   ),
   (
-    'Kotak P3K Ruang Security Lobi',
+    'Kotak P3K Pos Keamanan Gerbang Tlogomas (Masjid AR Fachruddin)',
     'p3k',
-    extensions.st_setsrid(extensions.st_makepoint(110.4089, -7.7704), 4326),
+    extensions.st_setsrid(extensions.st_makepoint(112.59583, -7.92113), 4326),
     'good'
   ),
   (
-    'AED Sentral Gedung Pelayanan Mahasiswa',
+    'AED Sentral Gedung Rektorat / BAU UMM',
     'aed',
-    extensions.st_setsrid(extensions.st_makepoint(110.4090, -7.7706), 4326),
+    extensions.st_setsrid(extensions.st_makepoint(112.59755, -7.92040), 4326),
     'good'
   ),
   (
-    'Tangga Darurat Sayap Timur Lantai 2',
+    'Tangga Darurat GKB III Sayap Timur',
     'emergency_stairs',
-    extensions.st_setsrid(extensions.st_makepoint(110.4095, -7.7710), 4326),
+    extensions.st_setsrid(extensions.st_makepoint(112.59550, -7.91940), 4326),
     'good'
   );
 
--- Jalur Evakuasi Kampus
+-- Jalur Evakuasi UMM Kampus III
 insert into public.evacuation_routes (name, geometry, condition_status)
 values
   (
-    'Jalur Evakuasi Gedung Kuliah Terpadu ke Lapangan Utama',
+    'Jalur Evakuasi GKB III & GKB IV ke Titik Kumpul Helipad',
     extensions.st_setsrid(
-      extensions.st_geomfromtext('LINESTRING(110.4085 -7.7708, 110.4088 -7.7706, 110.4091 -7.7705)'),
+      extensions.st_geomfromtext('LINESTRING(112.59550 -7.91940, 112.59620 -7.92010, 112.59665 -7.92075)'),
       4326
     ),
     'good'
   ),
   (
-    'Jalur Evakuasi Sayap Barat ke Parkir Barat',
+    'Jalur Evakuasi Perpustakaan Pusat ke Pelataran UMM Dome',
     extensions.st_setsrid(
-      extensions.st_geomfromtext('LINESTRING(110.4080 -7.7709, 110.4077 -7.7711, 110.4075 -7.7712)'),
+      extensions.st_geomfromtext('LINESTRING(112.59740 -7.92150, 112.59650 -7.92260, 112.59585 -7.92365)'),
       4326
     ),
     'good'
   );
 
--- Area Rawan Bencana (Risk Zones Geofencing - Panduan Topik B)
+-- Area Rawan Bencana (Risk Zones Geofencing — UMM Kampus III)
 insert into public.risk_zones (name, hazard_type, risk_level, area)
 values
   (
-    'Zona Rawan Genangan Drainase Parkir Barat',
+    'Zona Rawan Genangan Drainase Depan Perpustakaan Pusat UMM',
     'flood',
     'medium',
     extensions.st_setsrid(
-      extensions.st_geomfromtext('POLYGON((110.4073 -7.7710, 110.4078 -7.7710, 110.4078 -7.7715, 110.4073 -7.7715, 110.4073 -7.7710))'),
+      extensions.st_geomfromtext('POLYGON((112.59710 -7.92125, 112.59770 -7.92125, 112.59770 -7.92175, 112.59710 -7.92175, 112.59710 -7.92125))'),
       4326
     )
   ),
   (
-    'Zona Pohon Rindang Berisiko Tumbang Jalur Boulevard',
+    'Zona Pohon Rindang Berisiko Tumbang Jalur Danau & Aliran Brantas',
     'other',
     'low',
     extensions.st_setsrid(
-      extensions.st_geomfromtext('POLYGON((110.4088 -7.7700, 110.4094 -7.7700, 110.4094 -7.7703, 110.4088 -7.7703, 110.4088 -7.7700))'),
+      extensions.st_geomfromtext('POLYGON((112.59650 -7.92030, 112.59730 -7.92030, 112.59730 -7.92090, 112.59650 -7.92090, 112.59650 -7.92030))'),
       4326
     )
   );

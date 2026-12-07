@@ -1,6 +1,12 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateDistance, isWithinRadius } from '../lib/actions/geo.actions.ts';
+import {
+  calculateDistance,
+  isWithinRadius,
+  isPointInsidePolygon,
+  DUPLICATE_RADIUS_METERS,
+} from '../lib/actions/geo.actions.ts';
+import { UMM_CAMPUSES } from '../data/campusZones.ts';
 import {
   DISTANCE_SCENARIOS,
   DUPLICATE_SCENARIOS,
@@ -88,5 +94,54 @@ describe('Kasus tepi & sifat rumus', () => {
       REAL_LOCATIONS.bundaranHI
     );
     assert.ok(Number.isFinite(distance) && distance >= 0);
+  });
+});
+
+// ---------------------------------------------------------------------
+// SKENARIO 4: Validasi Denah Poligon UMM Kampus III Malang & Radius 10 m
+// ---------------------------------------------------------------------
+describe('Geofence poligon denah UMM Kampus III (Tlogomas, Malang)', () => {
+  const umm3 = UMM_CAMPUSES[0];
+
+  test('Gedung GKB III, Perpustakaan Pusat, dan Masjid AR Fachruddin berada di dalam denah UMM Kampus III', () => {
+    assert.equal(
+      isPointInsidePolygon({ latitude: -7.9194, longitude: 112.5955 }, umm3.boundary),
+      true
+    );
+    assert.equal(
+      isPointInsidePolygon({ latitude: -7.9215, longitude: 112.5974 }, umm3.boundary),
+      true
+    );
+    assert.equal(
+      isPointInsidePolygon({ latitude: -7.92113, longitude: 112.59583 }, umm3.boundary),
+      true
+    );
+  });
+
+  test('Titik di luar Tlogomas (misal UMM Kampus II Bendungan Sutami) ditolak oleh poligon Kampus III', () => {
+    assert.equal(
+      isPointInsidePolygon({ latitude: -7.9572, longitude: 112.6142 }, umm3.boundary),
+      false
+    );
+  });
+
+  test('Radius duplikat default kampus bernilai 10 meter dan akurat mendeteksi laporan satu koridor', () => {
+    assert.equal(DUPLICATE_RADIUS_METERS, 10);
+    // ±4 meter di GKB III -> duplikat
+    assert.equal(
+      isWithinRadius(
+        { latitude: -7.91942, longitude: 112.59552 },
+        { latitude: -7.91944, longitude: 112.59553 }
+      ),
+      true
+    );
+    // ±45 meter beda gedung -> bukan duplikat
+    assert.equal(
+      isWithinRadius(
+        { latitude: -7.91942, longitude: 112.59552 },
+        { latitude: -7.91982, longitude: 112.59552 }
+      ),
+      false
+    );
   });
 });

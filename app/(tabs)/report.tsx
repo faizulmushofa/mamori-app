@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,16 +8,26 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
+  Image,
+  Switch,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radii, typography, shadows } from '../../constants/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, spacing, radii, typography } from '../../constants/tokens';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
 import { useAuth } from '../../hooks/useAuth';
-import { requestCameraPermission } from '../../lib/actions/permission.actions';
 import { saveDraft } from '../../lib/actions/draft.actions';
-import { isDuplicateCandidate } from '../../lib/actions/geo.actions';
+import {
+  DUPLICATE_RADIUS_METERS,
+  isDuplicateCandidate,
+  isPointInsidePolygon,
+} from '../../lib/actions/geo.actions';
 import { MOCK_INCIDENTS } from '../../data/mockIncidents';
+import { DEFAULT_CAMPUS, UMM_CAMPUSES } from '../../data/campusZones';
 import {
   CATEGORY_METADATA,
   SEVERITY_METADATA,
@@ -28,31 +38,38 @@ import type { ReportCategory } from '../../lib/types/storage.types';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 
 const CATEGORIES: IncidentCategory[] = [
-  'fasilitas',
-  'kebersihan',
+  'bencana',
+  'listrik',
   'drainase',
   'pohon',
-  'listrik',
-  'bencana',
+  'fasilitas',
+  'kebersihan',
 ];
 
 const SEVERITIES: IncidentSeverity[] = ['rendah', 'sedang', 'tinggi'];
 
+const FALLBACK_SIMULATOR_PHOTO =
+  'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=1080&q=80';
+
 /**
- * Tab 3 (Tengah - Tombol Besar): Wizard Pelaporan 4-Langkah (PRD F-01 s/d F-06)
- * Mendukung foto kamera langsung, watermark GPS/waktu, pencegahan duplikat 25m,
- * dan penyimpanan draf offline di scoped storage expo-file-system.
+ * Tab 3 (+): Live Camera & Post Composer ala Instagram x Quora
+ * Langkah 1: Live Viewfinder `expo-camera` dengan tag GPS real-time.
+ * Langkah 2: Komposer satu halaman bersih dengan deteksi duplikat 25m & draf offline.
  */
 export default function ReportScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { coords } = useLocationTracking();
   const { user, isAuthenticated } = useAuth();
+  const [permission, requestPermission] = useCameraPermissions();
 
-  // Wizard Step: 1 = Foto Kamera, 2 = Kategori & Keparahan, 3 = Deskripsi, 4 = Review & Kirim
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const cameraRef = useRef<CameraView | null>(null);
 
-  // Form State
-  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [step, setStep] = useState<'camera' | 'compose'>('camera');
+  const [facing, setFacing] = useState<CameraType>('back');
+  const [cameraReady, setCameraReady] = useState<boolean>(false);
+  const [isCapturing, setIsCapturing] = useState<boolean>(false);
+
   const [capturedPhotoUri, setCapturedPhotoUri] = useState<string | null>(null);
   const [photoTimestamp, setPhotoTimestamp] = useState<string>('');
   const [category, setCategory] = useState<IncidentCategory>('fasilitas');
@@ -62,47 +79,68 @@ export default function ReportScreen() {
   const [description, setDescription] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
+  const [useCampusSimulation, setUseCampusSimulation] = useState<boolean>(false);
 
-  // JIT Camera Permission check
-  useEffect(() => {
-    let isMounted = true;
-    requestCameraPermission().then((res) => {
-      if (isMounted) setHasCameraPermission(res === 'granted');
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // 1. Aksi Jepret Foto Kamera (PRD F-01 & F-02)
-  const handleCapturePhoto = () => {
-    const timestamp = new Date().toISOString();
-    setPhotoTimestamp(timestamp);
-    setCapturedPhotoUri(`file:///data/user/0/mamori/files/report_${Date.now()}.jpg`);
-    setStep(2);
-  };
-
-  // Cek duplikat radius 25m saat di langkah 3
-  const nearbyDuplicate = React.useMemo(() => {
+  const effectiveCoords = useMemo(() => {
+    if (useCampusSimulation) return DEFAULT_CAMPUS.demoAnchor;
     if (!coords) return null;
-    const userCoord = { latitude: coords.latitude, longitude: coords.longitude };
+    return { latitude: coords.latitude, longitude: coords.longitude };
+  }, [coords, useCampusSimulation]);
+
+  const detectedCampus = useMemo(() => {
+    if (!effectiveCoords) return null;
+    return (
+      UMM_CAMPUSES.find((c) =>
+        isPointInsidePolygon(effectiveCoords, c.boundary)
+      ) || null
+    );
+  }, [effectiveCoords]);
+
+  const nearbyDuplicate = useMemo(() => {
+    if (!effectiveCoords) return null;
     return (
       MOCK_INCIDENTS.find(
         (existing) =>
           existing.category === category &&
-          isDuplicateCandidate(userCoord, existing.coordinates, 25)
+          isDuplicateCandidate(
+            effectiveCoords,
+            existing.coordinates,
+            DUPLICATE_RADIUS_METERS
+          )
       ) || null
     );
-  }, [coords, category]);
+  }, [effectiveCoords, category]);
 
-  // 2. Simpan Draf Offline (Scoped Storage expo-file-system, PRD F-06)
+  const handleCapturePhoto = async () => {
+    if (isCapturing) return;
+    setIsCapturing(true);
+    const nowIso = new Date().toISOString();
+    setPhotoTimestamp(nowIso);
+
+    try {
+      if (permission?.granted && cameraReady && cameraRef.current) {
+        const photo = await cameraRef.current.takePictureAsync({
+          quality: 0.78,
+        });
+        setCapturedPhotoUri(photo?.uri || FALLBACK_SIMULATOR_PHOTO);
+      } else {
+        setCapturedPhotoUri(FALLBACK_SIMULATOR_PHOTO);
+      }
+      setStep('compose');
+    } catch {
+      // Fallback aman untuk simulator/emulator tanpa modul kamera fisik
+      setCapturedPhotoUri(FALLBACK_SIMULATOR_PHOTO);
+      setStep('compose');
+    } finally {
+      setIsCapturing(false);
+    }
+  };
+
   const handleSaveOfflineDraft = async () => {
     try {
       setIsSubmitting(true);
       const draftId = `draft-${Date.now()}`;
-      const userCoords = coords
-        ? { latitude: coords.latitude, longitude: coords.longitude }
-        : { latitude: -7.8014, longitude: 110.3644 };
+      const userCoords = effectiveCoords ?? DEFAULT_CAMPUS.demoAnchor;
 
       const reportCategory: ReportCategory =
         category === 'bencana' ? 'risiko-bencana' : category;
@@ -115,7 +153,8 @@ export default function ReportScreen() {
         coords: userCoords,
         capturedAt: photoTimestamp || new Date().toISOString(),
         category: reportCategory,
-        description: description.trim() || title.trim(),
+        description:
+          description.trim() || title.trim() || 'Laporan lapangan sivitas kampus',
         severity,
         blocksEvacuation: evacuationBarrier,
         photo: {
@@ -137,12 +176,17 @@ export default function ReportScreen() {
       });
 
       Alert.alert(
-        'Draf Tersimpan Offline',
-        'Laporan telah disimpan secara aman di Scoped Storage (expo-file-system). Anda dapat mengunggahnya kapan saja dari tab Laporan.',
+        'Tersimpan di Draf Offline',
+        'Laporan Anda diamankan di penyimpanan lokal perangkat dan siap disinkronkan kapan saja.',
         [
           {
-            text: 'Lihat Draf Saya',
-            onPress: () => router.push('/(tabs)/my-reports'),
+            text: 'Lihat Draf',
+            onPress: () => {
+              setStep('camera');
+              setTitle('');
+              setDescription('');
+              router.push('/(tabs)/my-reports');
+            },
           },
         ]
       );
@@ -153,15 +197,22 @@ export default function ReportScreen() {
     }
   };
 
-  // 3. Kirim Laporan Langsung
   const handleSubmitReport = async () => {
     if (!isAuthenticated) {
       setAuthSheetVisible(true);
       return;
     }
 
+    if (!detectedCampus) {
+      Alert.alert(
+        'Di Luar Denah Kampus UMM',
+        'Sesuai aturan F-08, laporan hanya dapat dikirim dari dalam area denah kampus UMM. Aktifkan "Simulasi di GKB 3" di bawah jika Anda sedang menguji dari luar kampus.'
+      );
+      return;
+    }
+
     if (!title.trim()) {
-      Alert.alert('Perhatian', 'Harap isi judul ringkas laporan Anda.');
+      Alert.alert('Judul Belum Diisi', 'Tuliskan judul singkat masalah yang Anda temukan.');
       return;
     }
 
@@ -169,702 +220,777 @@ export default function ReportScreen() {
     setTimeout(() => {
       setIsSubmitting(false);
       Alert.alert(
-        'Laporan Terkirim',
-        'Laporan Anda berhasil dicatat dengan status Dilaporkan. Tim Sarpras & K3 kampus segera memverifikasi.',
+        'Laporan Dipublikasikan',
+        'Postingan laporan Anda telah tayang di lini masa dan diteruskan ke unit terkait.',
         [
           {
-            text: 'Buka Laporan Saya',
-            onPress: () => router.push('/(tabs)/my-reports'),
+            text: 'Lihat Laporan Saya',
+            onPress: () => {
+              setStep('camera');
+              setTitle('');
+              setDescription('');
+              router.push('/(tabs)/my-reports');
+            },
           },
         ]
       );
-    }, 1000);
+    }, 800);
   };
 
-  return (
-    <View style={styles.container}>
-      {/* 1. Header Wizard */}
-      <View style={styles.header}>
-        <Pressable
-          style={({ pressed }) => [styles.backBtn, pressed && styles.btnPressed]}
-          onPress={() => {
-            if (step > 1) setStep((prev) => (prev - 1) as any);
-            else router.back();
-          }}
+  /* ========================================================================
+   * TAHAP 1: LIVE CAMERA VIEWFINDER (GAYA INSTAGRAM POST)
+   * ======================================================================== */
+  if (step === 'camera') {
+    return (
+      <View style={styles.cameraScreen}>
+        {/* Top Camera Bar */}
+        <View
+          style={[
+            styles.cameraTopBar,
+            { paddingTop: Math.max(insets.top, 14) },
+          ]}
         >
-          <Ionicons name="arrow-back" size={20} color={colors.textMain} />
-        </Pressable>
-        <View style={styles.headerTitleContainer}>
-          <Text style={styles.headerTitle}>Buat Laporan Masalah</Text>
-          <Text style={styles.stepIndicator}>Langkah {step} dari 4</Text>
-        </View>
-        <View style={{ width: 36 }} />
-      </View>
+          <Pressable
+            hitSlop={10}
+            onPress={() => router.back()}
+            style={styles.cameraIconBtn}
+          >
+            <Ionicons name="close" size={26} color={colors.textInverse} />
+          </Pressable>
 
-      {/* 2. Step Progress Bar */}
-      <View style={styles.progressBarRow}>
-        {[1, 2, 3, 4].map((s) => (
-          <View
-            key={s}
-            style={[
-              styles.progressSegment,
-              s <= step && styles.progressSegmentActive,
+          <Text style={styles.cameraTopTitle}>Foto Bukti</Text>
+
+          <Pressable
+            hitSlop={10}
+            onPress={() =>
+              setFacing((prev) => (prev === 'back' ? 'front' : 'back'))
+            }
+            style={styles.cameraIconBtn}
+          >
+            <Ionicons
+              name="camera-reverse-outline"
+              size={24}
+              color={colors.textInverse}
+            />
+          </Pressable>
+        </View>
+
+        {/* Viewfinder 4:3 / Full */}
+        <View style={styles.viewfinderWrapper}>
+          {permission?.granted ? (
+            <CameraView
+              ref={cameraRef}
+              style={StyleSheet.absoluteFill}
+              facing={facing}
+              onCameraReady={() => setCameraReady(true)}
+            />
+          ) : (
+            <View style={styles.permissionFallback}>
+              <Ionicons
+                name="camera-outline"
+                size={40}
+                color="rgba(255,255,255,0.7)"
+              />
+              <Text style={styles.permissionTitle}>
+                Akses Kamera Diperlukan
+              </Text>
+              <Text style={styles.permissionDesc}>
+                Mamori menggunakan tangkapan kamera langsung (tanpa galeri) agar
+                setiap laporan memiliki bukti waktu & lokasi yang valid.
+              </Text>
+              <Pressable
+                style={styles.grantBtn}
+                onPress={requestPermission}
+              >
+                <Text style={styles.grantBtnText}>Izinkan Kamera</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Grid Garis Bantu Tipis (Rule of Thirds) */}
+          <View pointerEvents="none" style={styles.gridOverlay}>
+            <View style={[styles.gridLineH, { top: '33.3%' }]} />
+            <View style={[styles.gridLineH, { top: '66.6%' }]} />
+            <View style={[styles.gridLineV, { left: '33.3%' }]} />
+            <View style={[styles.gridLineV, { left: '66.6%' }]} />
+          </View>
+
+          {/* Tag GPS Live di Sudut Bawah Viewfinder */}
+          <View style={styles.liveGpsPill}>
+            <View style={styles.liveDot} />
+            <Text style={styles.liveGpsText}>
+              {coords
+                ? `GPS Aktif • ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+                : 'Mendeteksi titik GPS kampus...'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Shutter Dock Bawah */}
+        <View style={styles.shutterDock}>
+          <Text style={styles.shutterHint}>
+            Arahkan ke titik kerusakan atau potensi bahaya
+          </Text>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ambil foto bukti"
+            onPress={handleCapturePhoto}
+            disabled={isCapturing}
+            style={({ pressed }) => [
+              styles.shutterOuterRing,
+              pressed && { transform: [{ scale: 0.94 }] },
             ]}
-          />
-        ))}
+          >
+            {isCapturing ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <View style={styles.shutterInnerCircle} />
+            )}
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  /* ========================================================================
+   * TAHAP 2: KOMPOSER POSTINGAN BERSIH (GAYA INSTAGRAM x QUORA)
+   * ======================================================================== */
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={styles.composerScreen}
+    >
+      {/* Header Komposer */}
+      <View
+        style={[
+          styles.composerHeader,
+          { paddingTop: Math.max(insets.top, 12) + 4 },
+        ]}
+      >
+        <Pressable
+          hitSlop={8}
+          onPress={() => setStep('camera')}
+          style={styles.headerBackBtn}
+        >
+          <Ionicons name="arrow-back" size={22} color={colors.textMain} />
+        </Pressable>
+
+        <Text style={styles.composerHeaderTitle}>Laporan Baru</Text>
+
+        <Pressable
+          disabled={isSubmitting}
+          onPress={handleSubmitReport}
+          hitSlop={8}
+        >
+          <Text style={styles.headerShareText}>Bagikan</Text>
+        </Pressable>
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.composerScroll}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* LANGKAH 1: Kamera & Watermark GPS */}
-        {step === 1 && (
-          <View style={styles.stepContainer}>
-            <Text style={styles.sectionTitle}>Ambil Foto Bukti Lapangan</Text>
-            <Text style={styles.sectionSubtitle}>
-              Foto diambil langsung dari kamera untuk menjamin keaslian masalah. Galeri
-              foto dinonaktifkan (PRD F-01).
-            </Text>
-
-            <View style={styles.cameraBox}>
-              <View style={styles.cameraPreviewArea}>
-                <Ionicons name="camera-reverse-outline" size={48} color={colors.borderDark} />
-                <Text style={styles.cameraInstruction}>
-                  Arahkan kamera ke titik kerusakan atau risiko fasilitas
-                </Text>
-              </View>
-
-              {/* Watermark Live Badge */}
-              <View style={styles.watermarkLiveBadge}>
-                <Ionicons name="location" size={12} color={colors.textInverse} />
-                <Text style={styles.watermarkLiveText}>
-                  GPS: {coords ? `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` : 'Mencari...'}
-                </Text>
-              </View>
+        {/* Baris Media + Judul & Deskripsi ala Instagram New Post */}
+        <View style={styles.mediaCaptionRow}>
+          <Pressable
+            onPress={() => setStep('camera')}
+            style={styles.thumbnailBox}
+          >
+            {capturedPhotoUri && (
+              <Image
+                source={{ uri: capturedPhotoUri }}
+                style={styles.thumbnailImage}
+              />
+            )}
+            <View style={styles.retakeBadge}>
+              <Ionicons name="refresh" size={11} color={colors.textInverse} />
             </View>
+          </Pressable>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.captureBtn,
-                pressed && styles.btnPressed,
-              ]}
-              onPress={handleCapturePhoto}
-            >
-              <View style={styles.captureInnerCircle}>
-                <Ionicons name="camera" size={26} color={colors.textInverse} />
-              </View>
-              <Text style={styles.captureBtnText}>Jepret Foto Bukti</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {/* LANGKAH 2: Kategori & Keparahan */}
-        {step === 2 && (
-          <View style={styles.stepContainer}>
-            <Text style={styles.sectionTitle}>Pilih Kategori Masalah</Text>
-            <Text style={styles.sectionSubtitle}>
-              Pilih klasifikasi yang paling sesuai agar diteruskan ke unit yang tepat.
-            </Text>
-
-            <View style={styles.categoryGrid}>
-              {CATEGORIES.map((catKey) => {
-                const meta = CATEGORY_METADATA[catKey];
-                const isSelected = category === catKey;
-                return (
-                  <Pressable
-                    key={catKey}
-                    style={[
-                      styles.categoryCard,
-                      isSelected && {
-                        borderColor: meta.color,
-                        backgroundColor: meta.bgColor,
-                      },
-                    ]}
-                    onPress={() => setCategory(catKey)}
-                  >
-                    <Ionicons
-                      name="construct-outline"
-                      size={20}
-                      color={isSelected ? meta.color : colors.textMuted}
-                    />
-                    <Text
-                      style={[
-                        styles.categoryCardLabel,
-                        isSelected && { color: meta.color, fontWeight: '700' },
-                      ]}
-                    >
-                      {meta.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>
-              Tingkat Keparahan
-            </Text>
-            <View style={styles.severityRow}>
-              {SEVERITIES.map((sevKey) => {
-                const meta = SEVERITY_METADATA[sevKey];
-                const isSelected = severity === sevKey;
-                return (
-                  <Pressable
-                    key={sevKey}
-                    style={[
-                      styles.severityChip,
-                      isSelected && {
-                        backgroundColor: meta.color,
-                        borderColor: meta.color,
-                      },
-                    ]}
-                    onPress={() => setSeverity(sevKey)}
-                  >
-                    <Text
-                      style={[
-                        styles.severityChipText,
-                        isSelected && { color: colors.textInverse, fontWeight: '700' },
-                      ]}
-                    >
-                      {meta.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Checkbox Evakuasi */}
-            <Pressable
-              style={styles.checkboxRow}
-              onPress={() => setEvacuationBarrier((prev) => !prev)}
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  evacuationBarrier && styles.checkboxActive,
-                ]}
-              >
-                {evacuationBarrier && (
-                  <Ionicons name="checkmark" size={14} color={colors.textInverse} />
-                )}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.checkboxTitle}>
-                  Masalah Menghalangi Jalur Evakuasi Kampus
-                </Text>
-                <Text style={styles.checkboxDesc}>
-                  Tandai jika kerusakan menutup pintu darurat, tangga, atau koridor K3.
-                </Text>
-              </View>
-            </Pressable>
-
-            <Pressable
-              style={({ pressed }) => [styles.nextBtn, pressed && styles.btnPressed]}
-              onPress={() => setStep(3)}
-            >
-              <Text style={styles.nextBtnText}>Lanjut ke Deskripsi</Text>
-              <Ionicons name="arrow-forward" size={16} color={colors.textInverse} />
-            </Pressable>
-          </View>
-        )}
-
-        {/* LANGKAH 3: Deskripsi & Cek Duplikat */}
-        {step === 3 && (
-          <View style={styles.stepContainer}>
-            <Text style={styles.sectionTitle}>Deskripsi Masalah</Text>
-            <Text style={styles.sectionSubtitle}>
-              Berikan penjelasan ringkas maksimal 280 karakter (PRD F-04).
-            </Text>
-
+          <View style={styles.captionInputsWrap}>
             <TextInput
-              style={styles.inputTitle}
-              placeholder="Judul singkat masalah (misal: Keran Bocor)"
-              placeholderTextColor={colors.textMuted}
+              style={styles.titleInput}
+              placeholder="Tulis judul masalah singkat..."
+              placeholderTextColor={colors.textLight}
               value={title}
               onChangeText={setTitle}
+              maxLength={90}
             />
-
             <TextInput
-              style={styles.inputArea}
-              placeholder="Deskripsi detail lokasi dan kondisi saat ini..."
-              placeholderTextColor={colors.textMuted}
-              multiline
-              numberOfLines={4}
-              maxLength={280}
+              style={styles.descInput}
+              placeholder="Jelaskan detail kondisi, lokasi spesifik, atau dampaknya bagi warga kampus..."
+              placeholderTextColor={colors.textLight}
               value={description}
               onChangeText={setDescription}
+              multiline
+              textAlignVertical="top"
             />
-            <Text style={styles.charCounter}>{description.length}/280 karakter</Text>
+          </View>
+        </View>
 
-            {/* Peringatan Deteksi Duplikat Spasial (PRD F-11) */}
-            {nearbyDuplicate && (
-              <View style={styles.duplicateAlertBox}>
-                <Ionicons name="alert-circle" size={18} color={colors.warning} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.duplicateAlertTitle}>
-                    Peringatan: Masalah Serupa Terdeteksi di Sekitar
-                  </Text>
-                  <Text style={styles.duplicateAlertDesc}>
-                    "{nearbyDuplicate.title}" berjarak &le; 25 m dari posisi Anda.
-                    Laporan ini disarankan digabung saat peninjauan.
-                  </Text>
-                </View>
-              </View>
-            )}
-
+        {/* Peringatan Otomatis Duplikat 10m (Jika Terdeteksi) */}
+        {nearbyDuplicate && (
+          <View style={styles.duplicateBanner}>
+            <Ionicons name="information-circle" size={18} color={colors.danger} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.duplicateTitle}>
+                Laporan serupa berjarak ≤{DUPLICATE_RADIUS_METERS}m ditemukan
+              </Text>
+              <Text style={styles.duplicateDesc} numberOfLines={2}>
+                "{nearbyDuplicate.title}" telah dilaporkan di gedung ini.
+              </Text>
+            </View>
             <Pressable
-              style={({ pressed }) => [styles.nextBtn, pressed && styles.btnPressed]}
-              onPress={() => setStep(4)}
+              onPress={() =>
+                router.push({
+                  pathname: '/(tabs)/map',
+                  params: { incidentId: nearbyDuplicate.id },
+                })
+              }
             >
-              <Text style={styles.nextBtnText}>Tinjau Laporan</Text>
-              <Ionicons name="arrow-forward" size={16} color={colors.textInverse} />
+              <Text style={styles.duplicateLink}>Cek</Text>
             </Pressable>
           </View>
         )}
 
-        {/* LANGKAH 4: Review & Kirim / Simpan Draf Offline */}
-        {step === 4 && (
-          <View style={styles.stepContainer}>
-            <Text style={styles.sectionTitle}>Konfirmasi Laporan</Text>
-            <Text style={styles.sectionSubtitle}>
-              Periksa ringkasan sebelum mengirim. Jika sinyal tidak stabil, simpan sebagai
-              draf offline di perangkat.
-            </Text>
+        {/* Baris Lokasi & Validasi Denah Kampus UMM (PRD F-08) */}
+        <View style={styles.formSection}>
+          <View style={styles.inlineRow}>
+            <View style={styles.inlineRowLeft}>
+              <Ionicons
+                name="location-outline"
+                size={19}
+                color={detectedCampus ? colors.success : colors.warning}
+              />
+              <View>
+                <Text style={styles.rowLabel}>
+                  {detectedCampus
+                    ? detectedCampus.shortName
+                    : 'Di Luar Denah Kampus UMM'}
+                </Text>
+                <Text style={styles.coordsValue}>
+                  {effectiveCoords
+                    ? `${effectiveCoords.latitude.toFixed(5)}, ${effectiveCoords.longitude.toFixed(5)}`
+                    : 'Mencari sinyal GPS...'}
+                </Text>
+              </View>
+            </View>
 
-            <View style={styles.summaryCard}>
-              <View style={styles.summaryHeader}>
-                <Text style={styles.summaryTitle}>{title || 'Tanpa Judul'}</Text>
-                <View
+            <Pressable
+              onPress={() => setUseCampusSimulation((prev) => !prev)}
+              style={[
+                styles.topicChip,
+                useCampusSimulation && styles.topicChipSelected,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.topicChipText,
+                  useCampusSimulation && styles.topicChipTextSelected,
+                ]}
+              >
+                {useCampusSimulation ? 'GPS Asli' : 'Tes di GKB 3'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Pilihan Topik Minimalis */}
+        <View style={styles.formSection}>
+          <Text style={styles.sectionLabel}>Topik Laporan</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsScroll}
+          >
+            {CATEGORIES.map((catKey) => {
+              const meta = CATEGORY_METADATA[catKey];
+              const selected = category === catKey;
+              return (
+                <Pressable
+                  key={catKey}
                   style={[
-                    styles.summaryCategoryBadge,
-                    { backgroundColor: CATEGORY_METADATA[category].bgColor },
+                    styles.topicChip,
+                    selected && styles.topicChipSelected,
                   ]}
+                  onPress={() => setCategory(catKey)}
                 >
                   <Text
                     style={[
-                      styles.summaryCategoryText,
-                      { color: CATEGORY_METADATA[category].color },
+                      styles.topicChipText,
+                      selected && styles.topicChipTextSelected,
                     ]}
                   >
-                    {CATEGORY_METADATA[category].label}
+                    {meta.label}
                   </Text>
-                </View>
-              </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
-              <Text style={styles.summaryDesc}>
-                {description || 'Tidak ada deskripsi tambahan.'}
-              </Text>
-
-              <View style={styles.summaryMetaRow}>
-                <Ionicons name="shield-checkmark-outline" size={14} color={colors.primary} />
-                <Text style={styles.summaryMetaText}>
-                  Keparahan: {SEVERITY_METADATA[severity].label}
-                </Text>
-              </View>
-
-              <View style={styles.summaryMetaRow}>
-                <Ionicons name="location-outline" size={14} color={colors.primary} />
-                <Text style={styles.summaryMetaText}>
-                  Koordinat: {coords ? `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` : 'Default Kampus'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Tombol Aksi */}
-            <View style={styles.actionStack}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.submitBtn,
-                  isSubmitting && styles.btnDisabled,
-                  pressed && styles.btnPressed,
-                ]}
-                disabled={isSubmitting}
-                onPress={handleSubmitReport}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator size="small" color={colors.textInverse} />
-                ) : (
-                  <>
-                    <Ionicons name="cloud-upload" size={18} color={colors.textInverse} />
-                    <Text style={styles.submitBtnText}>Kirim Laporan Sekarang</Text>
-                  </>
-                )}
-              </Pressable>
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.draftBtn,
-                  isSubmitting && styles.btnDisabled,
-                  pressed && styles.btnPressed,
-                ]}
-                disabled={isSubmitting}
-                onPress={handleSaveOfflineDraft}
-              >
-                <Ionicons name="save-outline" size={18} color={colors.primary} />
-                <Text style={styles.draftBtnText}>
-                  Simpan Draf Offline (Scoped Storage)
-                </Text>
-              </Pressable>
-            </View>
+        {/* Tingkat Urgensi */}
+        <View style={styles.formSection}>
+          <Text style={styles.sectionLabel}>Tingkat Urgensi</Text>
+          <View style={styles.severitySegmented}>
+            {SEVERITIES.map((sevKey) => {
+              const meta = SEVERITY_METADATA[sevKey];
+              const selected = severity === sevKey;
+              return (
+                <Pressable
+                  key={sevKey}
+                  style={[
+                    styles.severityBtn,
+                    selected && styles.severityBtnSelected,
+                  ]}
+                  onPress={() => setSeverity(sevKey)}
+                >
+                  <Text
+                    style={[
+                      styles.severityBtnText,
+                      selected && styles.severityBtnTextSelected,
+                    ]}
+                  >
+                    {meta.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-        )}
+        </View>
+
+        {/* Sakelar Jalur Evakuasi */}
+        <View style={styles.formSection}>
+          <View style={styles.inlineRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={styles.rowLabel}>Menghalangi Jalur Evakuasi</Text>
+              <Text style={styles.rowSublabel}>
+                Aktifkan jika masalah menutup tangga darurat, pintu keluar, atau
+                akses disabilitas
+              </Text>
+            </View>
+            <Switch
+              value={evacuationBarrier}
+              onValueChange={setEvacuationBarrier}
+              trackColor={{ false: colors.border, true: colors.danger }}
+              thumbColor={colors.surface}
+            />
+          </View>
+        </View>
       </ScrollView>
 
-      {/* Auth Sheet jika belum login saat submit */}
+      {/* Bottom Sticky Action Bar */}
+      <View
+        style={[
+          styles.composerFooter,
+          { paddingBottom: Math.max(insets.bottom, 12) },
+        ]}
+      >
+        <Pressable
+          disabled={isSubmitting}
+          style={({ pressed }) => [
+            styles.draftOutlineBtn,
+            pressed && styles.pressed,
+          ]}
+          onPress={handleSaveOfflineDraft}
+        >
+          <Ionicons name="bookmark-outline" size={16} color={colors.textMain} />
+          <Text style={styles.draftOutlineText}>Simpan Draf</Text>
+        </Pressable>
+
+        <Pressable
+          disabled={isSubmitting}
+          style={({ pressed }) => [
+            styles.publishSolidBtn,
+            pressed && styles.pressed,
+          ]}
+          onPress={handleSubmitReport}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator size="small" color={colors.textInverse} />
+          ) : (
+            <Text style={styles.publishSolidText}>Bagikan Laporan</Text>
+          )}
+        </Pressable>
+      </View>
+
       <AuthSheet
         visible={authSheetVisible}
         onClose={() => setAuthSheetVisible(false)}
-        title="Masuk untuk Mengirim Laporan"
-        subtitle="Identitas pelapor terenkripsi aman di hardware device. Masuk dengan akun Google atau email kampus."
+        title="Masuk untuk Mempublikasikan"
+        subtitle="Anda tetap dapat menekan 'Simpan Draf' tanpa login, atau masuk sekarang untuk menayangkan laporan ke lini masa kampus."
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  /* Camera Viewfinder Styles */
+  cameraScreen: {
+    flex: 1,
+    backgroundColor: '#090D16',
+  },
+  cameraTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 12,
+  },
+  cameraIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cameraTopTitle: {
+    fontSize: 16,
+    fontWeight: typography.weight.semibold,
+    color: colors.textInverse,
+    letterSpacing: -0.2,
+  },
+  viewfinderWrapper: {
+    flex: 1,
+    marginHorizontal: 8,
+    borderRadius: radii.xl,
+    overflow: 'hidden',
+    backgroundColor: '#111827',
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  permissionFallback: {
+    paddingHorizontal: 32,
+    alignItems: 'center',
+    gap: 10,
+  },
+  permissionTitle: {
+    fontSize: 16,
+    fontWeight: typography.weight.bold,
+    color: colors.textInverse,
+    marginTop: 4,
+  },
+  permissionDesc: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.68)',
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  grantBtn: {
+    marginTop: 8,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: radii.full,
+  },
+  grantBtnText: {
+    fontSize: 13,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  gridOverlay: {
+    ...StyleSheet.absoluteFill,
+  },
+  gridLineH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  gridLineV: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  liveGpsPill: {
+    position: 'absolute',
+    bottom: 14,
+    left: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#22C55E',
+  },
+  liveGpsText: {
+    fontSize: 11.5,
+    color: colors.textInverse,
+    fontWeight: typography.weight.medium,
+  },
+  shutterDock: {
+    paddingTop: 18,
+    paddingBottom: 24,
+    alignItems: 'center',
+    gap: 14,
+  },
+  shutterHint: {
+    fontSize: 12.5,
+    color: 'rgba(255,255,255,0.68)',
+  },
+  shutterOuterRing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 4,
+    borderColor: colors.textInverse,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shutterInnerCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.textInverse,
+  },
+
+  /* Composer Styles */
+  composerScreen: {
     flex: 1,
     backgroundColor: colors.background,
   },
-  header: {
+  composerHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.sm,
-    backgroundColor: colors.surface,
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.surface,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
+  headerBackBtn: {
+    padding: 2,
   },
-  headerTitleContainer: {
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: typography.size.base,
+  composerHeaderTitle: {
+    fontSize: 16,
     fontWeight: typography.weight.bold,
     color: colors.textMain,
   },
-  stepIndicator: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
+  headerShareText: {
+    fontSize: 14,
+    fontWeight: typography.weight.bold,
+    color: colors.verified,
   },
-  progressBarRow: {
+  composerScroll: {
+    paddingBottom: 32,
+  },
+  mediaCaptionRow: {
     flexDirection: 'row',
-    height: 3,
-    backgroundColor: colors.border,
-  },
-  progressSegment: {
-    flex: 1,
-    backgroundColor: colors.border,
-  },
-  progressSegmentActive: {
-    backgroundColor: colors.primary,
-  },
-  scrollContent: {
     padding: spacing.lg,
-    paddingBottom: 80,
+    gap: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
   },
-  stepContainer: {
-    gap: spacing.md,
-  },
-  sectionTitle: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  sectionSubtitle: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    lineHeight: 18,
-    marginTop: -spacing.xs,
-  },
-  cameraBox: {
-    width: '100%',
-    height: 240,
-    backgroundColor: '#0F172A',
-    borderRadius: radii.xl,
+  thumbnailBox: {
+    width: 82,
+    height: 102,
+    borderRadius: radii.sm,
     overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: colors.surfaceMuted,
     position: 'relative',
-    marginTop: spacing.sm,
   },
-  cameraPreviewArea: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
+  thumbnailImage: {
+    width: '100%',
+    height: '100%',
   },
-  cameraInstruction: {
-    fontSize: typography.size.xs,
-    color: '#94A3B8',
-    textAlign: 'center',
-  },
-  watermarkLiveBadge: {
+  retakeBadge: {
     position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: radii.xs,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  watermarkLiveText: {
-    color: colors.textInverse,
-    fontSize: 10,
-    fontFamily: typography.fontFamily.mono,
-  },
-  captureBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: spacing.md,
-    borderRadius: radii.xl,
-    marginTop: spacing.md,
-    gap: spacing.sm,
-    ...shadows.md,
-  },
-  captureInnerCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    bottom: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.glassDark,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  captureBtnText: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textInverse,
-  },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  categoryCard: {
-    width: '48%',
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  categoryCardLabel: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  severityRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  severityChip: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-  },
-  severityChipText: {
-    fontSize: typography.size.xs,
-    color: colors.textMain,
-    fontWeight: typography.weight.semibold,
-  },
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 2,
-    borderColor: colors.borderDark,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  checkboxActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  checkboxTitle: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  checkboxDesc: {
-    fontSize: 10,
-    color: colors.textMuted,
-    lineHeight: 14,
-  },
-  inputTitle: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: typography.size.sm,
-    color: colors.textMain,
-  },
-  inputArea: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: typography.size.sm,
-    color: colors.textMain,
-    textAlignVertical: 'top',
-    height: 100,
-  },
-  charCounter: {
-    fontSize: 10,
-    color: colors.textMuted,
-    textAlign: 'right',
-    marginTop: -spacing.xs,
-  },
-  duplicateAlertBox: {
-    flexDirection: 'row',
-    backgroundColor: colors.warningLight,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.warning,
-    gap: spacing.sm,
-  },
-  duplicateAlertTitle: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.bold,
-    color: colors.warning,
-  },
-  duplicateAlertDesc: {
-    fontSize: 10,
-    color: colors.textMain,
-    lineHeight: 14,
-    marginTop: 2,
-  },
-  nextBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: spacing.md,
-    borderRadius: radii.lg,
-    marginTop: spacing.md,
-    gap: spacing.xs,
-  },
-  nextBtnText: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.bold,
-    color: colors.textInverse,
-  },
-  summaryCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-  },
-  summaryHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  summaryTitle: {
-    fontSize: typography.size.base,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
+  captionInputsWrap: {
     flex: 1,
   },
-  summaryCategoryBadge: {
-    paddingHorizontal: spacing.sm,
+  titleInput: {
+    fontSize: 16,
+    fontWeight: typography.weight.bold,
+    color: colors.textMain,
     paddingVertical: 2,
-    borderRadius: radii.xs,
+    marginBottom: 6,
   },
-  summaryCategoryText: {
-    fontSize: 10,
-    fontWeight: typography.weight.bold,
+  descInput: {
+    fontSize: 14,
+    color: colors.textBody,
+    minHeight: 68,
+    lineHeight: 20,
   },
-  summaryDesc: {
-    fontSize: typography.size.xs,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  summaryMetaRow: {
+  duplicateBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 10,
+    marginHorizontal: spacing.lg,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: radii.sm,
+    backgroundColor: colors.dangerLight,
+    borderWidth: 1,
+    borderColor: '#FECACA',
   },
-  summaryMetaText: {
-    fontSize: typography.size.xs,
+  duplicateTitle: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.bold,
+    color: colors.danger,
+  },
+  duplicateDesc: {
+    fontSize: 12,
+    color: colors.textBody,
+    marginTop: 1,
+  },
+  duplicateLink: {
+    fontSize: 12.5,
+    fontWeight: typography.weight.bold,
+    color: colors.danger,
+    paddingLeft: 6,
+  },
+  formSection: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  inlineRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rowLabel: {
+    fontSize: 14,
+    fontWeight: typography.weight.semibold,
     color: colors.textMain,
   },
-  actionStack: {
-    gap: spacing.sm,
-    marginTop: spacing.md,
+  rowSublabel: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2,
+    lineHeight: 17,
   },
-  submitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+  coordsValue: {
+    fontSize: 12.5,
+    fontFamily: typography.fontFamily.mono,
+    color: colors.secondary,
+  },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: typography.weight.semibold,
+    color: colors.secondary,
+    marginBottom: 10,
+  },
+  chipsScroll: {
+    gap: 8,
+  },
+  topicChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  topicChipSelected: {
     backgroundColor: colors.primary,
-    paddingVertical: spacing.md,
-    borderRadius: radii.lg,
-    gap: spacing.xs,
-    ...shadows.sm,
+    borderColor: colors.primary,
   },
-  submitBtnText: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.bold,
+  topicChipText: {
+    fontSize: 13,
+    fontWeight: typography.weight.medium,
+    color: colors.textBody,
+  },
+  topicChipTextSelected: {
+    color: colors.textInverse,
+    fontWeight: typography.weight.semibold,
+  },
+  severitySegmented: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  severityBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+  },
+  severityBtnSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  severityBtnText: {
+    fontSize: 13,
+    fontWeight: typography.weight.medium,
+    color: colors.textBody,
+  },
+  severityBtnTextSelected: {
+    color: colors.textInverse,
+    fontWeight: typography.weight.semibold,
+  },
+  composerFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    backgroundColor: colors.surface,
+  },
+  draftOutlineBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderDark,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  draftOutlineText: {
+    fontSize: 13.5,
+    fontWeight: typography.weight.semibold,
+    color: colors.textMain,
+  },
+  publishSolidBtn: {
+    flex: 1.4,
+    height: 44,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  publishSolidText: {
+    fontSize: 14,
+    fontWeight: typography.weight.semibold,
     color: colors.textInverse,
   },
-  draftBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primaryLight,
-    paddingVertical: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    gap: spacing.xs,
-  },
-  draftBtnText: {
-    fontSize: typography.size.sm,
-    fontWeight: typography.weight.semibold,
-    color: colors.primary,
-  },
-  btnDisabled: {
-    opacity: 0.6,
-  },
-  btnPressed: {
-    opacity: 0.8,
+  pressed: {
+    opacity: 0.75,
   },
 });

@@ -1,52 +1,59 @@
 import { Platform } from 'react-native';
 
 /**
- * MAMORI Frontend Design Tokens
- * Tema: Civic Infrastructure & Campus Disaster Mitigation (SDG 11)
+ * MAMORI Design System Tokens (Clean Monochrome Editorial — Instagram x Quora)
+ * Mengutamakan permukaan putih bersih (#FFFFFF), tipografi tajam (#0F172A),
+ * garis pemisah tipis (#F1F5F9), dan sinyal warna terukur hanya untuk verifikasi & darurat.
  */
 
 export const colors = {
-  // Brand Primary & Secondary
-  primary: '#1D4ED8',        // Blue 700 - Brand utama (Amanah & Profesional)
-  primaryLight: '#EFF6FF',   // Blue 50
-  primaryHover: '#1E40AF',   // Blue 800
-  secondary: '#0F172A',      // Slate 900
+  // Primary Ink & Verified Accent
+  primary: '#0F172A',        // Ink Black — aksi utama, tab aktif, tombol utama
+  primaryLight: '#F1F5F9',   // Tint monokrom lembut
+  primaryHover: '#1E293B',   // Slate 800
+  secondary: '#475569',      // Slate 600
+  verified: '#2563EB',       // Verified Blue — khusus centang resmi & GPS aktif
+  verifiedLight: '#EFF6FF',  // Tint biru lembut untuk badge Terverifikasi
 
-  // Status & Severity Colors
-  danger: '#DC2626',         // Red 600 - Risiko Bencana / Severity Tinggi
-  dangerLight: '#FEF2F2',    // Red 50
-  warning: '#D97706',        // Amber 600 - Severity Sedang
-  warningLight: '#FFFBEB',   // Amber 50
-  success: '#059669',        // Emerald 600 - Selesai / Terverifikasi / Aman
-  successLight: '#ECFDF5',   // Emerald 50
-  info: '#0284C7',           // Sky 600 - Jalur Evakuasi / LBS
+  // Semantic Status & Emergency Colors
+  danger: '#DC2626',         // Evacuation / Darurat
+  dangerLight: '#FEF2F2',
+  warning: '#D97706',        // Sedang dikerjakan / Perhatian
+  warningLight: '#FFFBEB',
+  success: '#059669',        // Selesai / Aman
+  successLight: '#ECFDF5',
+  info: '#2563EB',
 
-  // Category Colors (PRD F-03)
-  categoryFasilitas: '#2563EB',  // Biru
-  categoryKebersihan: '#10B981', // Hijau
-  categoryDrainase: '#06B6D4',   // Cyan
-  categoryPohon: '#84CC16',      // Lime
-  categoryListrik: '#F59E0B',    // Oranye / Amber
-  categoryBencana: '#EF4444',    // Merah Terang (Risiko Bencana)
-  categoryLainnya: '#6B7280',    // Abu-abu
+  // Category Accents (Restrained & Clean)
+  categoryFasilitas: '#0F172A',
+  categoryKebersihan: '#059669',
+  categoryDrainase: '#0284C7',
+  categoryPohon: '#16A34A',
+  categoryListrik: '#D97706',
+  categoryBencana: '#DC2626',
+  categoryLainnya: '#475569',
 
-  // Neutral Background & Surface
-  background: '#F8FAFC',     // Slate 50
-  surface: '#FFFFFF',        // Putih Kartu
-  surfaceSubtle: '#F1F5F9',  // Slate 100
-  border: '#E2E8F0',         // Slate 200
-  borderDark: '#CBD5E1',     // Slate 300
+  // Pure Surfaces & Hairline Dividers
+  background: '#FFFFFF',     // Kanvas utama putih bersih ala Instagram/Quora
+  surface: '#FFFFFF',        // Permukaan kartu/sheet putih murni
+  surfaceSubtle: '#F8FAFC',  // Latar sekunder sangat lembut
+  surfaceMuted: '#F1F5F9',   // Pil monokrom netral
+  hairline: '#F1F5F9',       // Garis pemisah antar postingan 1px
+  border: '#E2E8F0',         // Garis tepi tombol sekunder & input
+  borderDark: '#CBD5E1',     // Garis tepi kapsul upvote & kontrol
 
-  // Text Colors
-  textMain: '#0F172A',       // Slate 900
-  textMuted: '#64748B',      // Slate 500
-  textLight: '#94A3B8',      // Slate 400
+  // Typography Colors
+  textMain: '#0F172A',       // Judul & nama pelapor (kontras tajam)
+  textBody: '#334155',       // Narasi deskripsi postingan ala Quora
+  textMuted: '#64748B',      // Waktu, jarak, subteks lokasi
+  textLight: '#94A3B8',      // Placeholder & ikon non-aktif
   textInverse: '#FFFFFF',
 
-  // Accent & Overlays
-  overlay: 'rgba(15, 23, 42, 0.65)',
-  radius25mCircle: 'rgba(239, 68, 68, 0.18)',
-  radius25mStroke: '#EF4444',
+  // Overlays & Spatial Map Highlights
+  overlay: 'rgba(15, 23, 42, 0.5)',
+  glassDark: 'rgba(15, 23, 42, 0.74)',
+  radius25mCircle: 'rgba(220, 38, 38, 0.14)',
+  radius25mStroke: 'rgba(220, 38, 38, 0.78)',
 } as const;
 
 export const spacing = {
@@ -62,16 +69,16 @@ export const spacing = {
 export const radii = {
   xs: 4,
   sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  md: 10,
+  lg: 14,
+  xl: 18,
   xxl: 24,
   full: 9999,
 } as const;
 
 export const typography = {
   fontFamily: {
-    mono: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    mono: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   size: {
     xs: 11,
@@ -92,24 +99,24 @@ export const typography = {
 
 export const shadows = {
   sm: {
-    shadowColor: '#000',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowRadius: 3,
     elevation: 2,
   },
   md: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
     elevation: 4,
   },
   lg: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
     elevation: 8,
   },
 } as const;
