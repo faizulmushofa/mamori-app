@@ -1,31 +1,43 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   FlatList,
   Pressable,
   RefreshControl,
   Modal,
   ScrollView,
+  TextInput,
+  ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, radii, typography } from '../../constants/tokens';
-import { MOCK_INCIDENTS } from '../../data/mockIncidents';
+import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { createStyles } from '../../styles/feed.style';
 import {
   CATEGORY_METADATA,
   STATUS_METADATA,
-  type IncidentItem,
-  type IncidentCategory,
-} from '../../types/incident';
+  resolveBadgePalette,
+} from '../../lib/constants/incident.constants';
+import type {
+  IncidentCategory,
+  IncidentItem,
+  IncidentSeverity,
+} from '../../lib/types/incident.types';
 import { useLocationTracking, formatDistance } from '../../hooks/useLocationTracking';
 import { useAuth } from '../../hooks/useAuth';
+import { useMamoriStore } from '../../stores/useMamoriStore';
+import {
+  createIncidentSearchPipeline,
+  type FeedSortMode,
+  type FeedSortOption,
+  type FeedStatusFilter,
+} from '../../lib/actions/rxjs.actions';
 import { IncidentFeedCard } from '../../components/feed/IncidentFeedCard';
 import { AuthSheet } from '../../components/auth/AuthSheet';
-
-type FeedMode = 'for_you' | 'nearby';
+import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
 
 const FILTER_OPTIONS: Array<{ key: 'all' | IncidentCategory; label: string }> = [
   { key: 'all', label: 'Semua Laporan' },
@@ -37,55 +49,155 @@ const FILTER_OPTIONS: Array<{ key: 'all' | IncidentCategory; label: string }> = 
   { key: 'kebersihan', label: 'Kebersihan' },
 ];
 
+const SORT_OPTIONS: Array<{
+  key: FeedSortOption;
+  label: string;
+  icon: 'time-outline' | 'trending-up-outline' | 'alert-circle-outline' | 'navigate-outline';
+}> = [
+  { key: 'newest', label: 'Terbaru', icon: 'time-outline' },
+  { key: 'most_confirmed', label: 'Paling Banyak Dikonfirmasi', icon: 'trending-up-outline' },
+  { key: 'highest_severity', label: 'Urgensi Tertinggi', icon: 'alert-circle-outline' },
+  { key: 'nearby', label: 'Terdekat dari Saya', icon: 'navigate-outline' },
+];
+
+const SEVERITY_FILTERS: Array<{ key: 'all' | IncidentSeverity; label: string }> = [
+  { key: 'all', label: 'Semua' },
+  { key: 'tinggi', label: 'Darurat' },
+  { key: 'sedang', label: 'Sedang' },
+  { key: 'rendah', label: 'Rendah' },
+];
+
+const STATUS_FILTERS: Array<{ key: FeedStatusFilter; label: string }> = [
+  { key: 'all', label: 'Semua Status' },
+  { key: 'active', label: 'Belum Selesai' },
+  { key: 'resolved', label: 'Sudah Selesai' },
+];
+
 /**
  * Tab 1: Lini Masa Sosial-Akademik Mamori (Instagram x Quora)
- * Kanvas putih bersih tanpa polusi kategori pelangi, mendukung urutan
- * "Untuk Anda" dan "Terdekat" (Haversine real-time).
  */
 export default function FeedScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { getDistanceTo } = useLocationTracking();
+  const { colors, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const { coords, getDistanceTo } = useLocationTracking();
   const { isAuthenticated } = useAuth();
 
-  const [incidents, setIncidents] = useState<IncidentItem[]>(MOCK_INCIDENTS);
-  const [feedMode, setFeedMode] = useState<FeedMode>('for_you');
+  const incidents = useMamoriStore((s) => s.incidents);
+  const upvotedIds = useMamoriStore((s) => s.upvotedIds);
+  const isLoadingFeed = useMamoriStore((s) => s.isLoadingFeed);
+  const isRefreshing = useMamoriStore((s) => s.isRefreshing);
+  const refreshIncidents = useMamoriStore((s) => s.refreshIncidents);
+  const toggleUpvote = useMamoriStore((s) => s.toggleUpvote);
+
+  const [feedMode, setFeedMode] = useState<FeedSortMode>('for_you');
+  const [sortOption, setSortOption] = useState<FeedSortOption>('newest');
   const [selectedCategory, setSelectedCategory] = useState<'all' | IncidentCategory>('all');
+  const [severityFilter, setSeverityFilter] = useState<'all' | IncidentSeverity>('all');
+  const [statusFilter, setStatusFilter] = useState<FeedStatusFilter>('all');
+  const [onlyEvacuation, setOnlyEvacuation] = useState<boolean>(false);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [searchText, setSearchText] = useState<string>('');
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [displayedIncidents, setDisplayedIncidents] = useState<IncidentItem[]>(incidents);
+
   const [filterSheetVisible, setFilterSheetVisible] = useState<boolean>(false);
   const [detailIncident, setDetailIncident] = useState<IncidentItem | null>(null);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [upvotedIncidentIds, setUpvotedIncidentIds] = useState<Set<string>>(new Set());
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
 
+  const pipelineRef = useRef<ReturnType<typeof createIncidentSearchPipeline> | null>(null);
+
+  useEffect(() => {
+    const pipeline = createIncidentSearchPipeline({ debounceMs: 280 });
+    pipelineRef.current = pipeline;
+
+    const resultsSub = pipeline.results$.subscribe((filtered) => {
+      setDisplayedIncidents(filtered);
+    });
+    const searchingSub = pipeline.isSearching$.subscribe((flag) => {
+      setIsSearching(flag);
+    });
+
+    return () => {
+      resultsSub.unsubscribe();
+      searchingSub.unsubscribe();
+      pipeline.dispose();
+      pipelineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    pipelineRef.current?.setIncidents(incidents);
+  }, [incidents]);
+
+  useEffect(() => {
+    pipelineRef.current?.setCategory(selectedCategory);
+  }, [selectedCategory]);
+
+  useEffect(() => {
+    pipelineRef.current?.setSortOption(sortOption);
+    setFeedMode(sortOption === 'nearby' ? 'nearby' : 'for_you');
+  }, [sortOption]);
+
+  useEffect(() => {
+    pipelineRef.current?.setSeverityFilter(severityFilter);
+  }, [severityFilter]);
+
+  useEffect(() => {
+    pipelineRef.current?.setStatusFilter(statusFilter);
+  }, [statusFilter]);
+
+  useEffect(() => {
+    pipelineRef.current?.setOnlyEvacuation(onlyEvacuation);
+  }, [onlyEvacuation]);
+
+  const hasCustomSortOrFilter =
+    sortOption !== 'newest' ||
+    severityFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    onlyEvacuation;
+
+  const hasAnyActiveFilter = selectedCategory !== 'all' || hasCustomSortOrFilter;
+
+  const resetAllFilters = useCallback(() => {
+    setSelectedCategory('all');
+    setSortOption('newest');
+    setSeverityFilter('all');
+    setStatusFilter('all');
+    setOnlyEvacuation(false);
+    setFeedMode('for_you');
+  }, []);
+
+  useEffect(() => {
+    pipelineRef.current?.setUserCoords(
+      coords ? { latitude: coords.latitude, longitude: coords.longitude } : null
+    );
+  }, [coords]);
+
+  const handleSearchChange = useCallback((text: string) => {
+    setSearchText(text);
+    pipelineRef.current?.setQuery(text);
+  }, []);
+
+  const handleToggleSearch = useCallback(() => {
+    setSearchOpen((prev) => {
+      const next = !prev;
+      if (!next) {
+        setSearchText('');
+        pipelineRef.current?.setQuery('');
+      }
+      return next;
+    });
+  }, []);
+
   const urgentCount = useMemo(
-    () => incidents.filter((item) => item.evacuationBarrier && item.status !== 'selesai').length,
+    () =>
+      incidents.filter(
+        (item) => item.evacuationBarrier && item.status !== 'selesai'
+      ).length,
     [incidents]
   );
-
-  // Filter opsional + pengurutan berdasarkan tab ("Untuk Anda" vs "Terdekat")
-  const displayedIncidents = useMemo(() => {
-    const base =
-      selectedCategory === 'all'
-        ? incidents
-        : incidents.filter((inc) => inc.category === selectedCategory);
-
-    if (feedMode === 'nearby') {
-      return [...base].sort((a, b) => {
-        const distA = getDistanceTo(a.coordinates) ?? Number.MAX_SAFE_INTEGER;
-        const distB = getDistanceTo(b.coordinates) ?? Number.MAX_SAFE_INTEGER;
-        return distA - distB;
-      });
-    }
-
-    return base;
-  }, [incidents, selectedCategory, feedMode, getDistanceTo]);
-
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 500);
-  }, []);
 
   const handleUpvote = useCallback(
     (incidentId: string) => {
@@ -93,35 +205,9 @@ export default function FeedScreen() {
         setAuthSheetVisible(true);
         return;
       }
-
-      setUpvotedIncidentIds((prev) => {
-        const next = new Set(prev);
-        const hasVoted = next.has(incidentId);
-
-        if (hasVoted) {
-          next.delete(incidentId);
-        } else {
-          next.add(incidentId);
-        }
-
-        setIncidents((currentList) =>
-          currentList.map((item) => {
-            if (item.id === incidentId) {
-              return {
-                ...item,
-                confirmationsCount: hasVoted
-                  ? Math.max(0, item.confirmationsCount - 1)
-                  : item.confirmationsCount + 1,
-              };
-            }
-            return item;
-          })
-        );
-
-        return next;
-      });
+      toggleUpvote(incidentId);
     },
-    [isAuthenticated]
+    [isAuthenticated, toggleUpvote]
   );
 
   const handleOpenMap = useCallback(
@@ -137,10 +223,9 @@ export default function FeedScreen() {
   const renderItem = useCallback(
     ({ item }: { item: IncidentItem }) => {
       const rawDistance = getDistanceTo(item.coordinates);
-      // Tampilkan jarak jalan kaki hanya bila pengguna berada di sekitar area kampus (≤ 2 km)
       const campusDistance =
         rawDistance != null && rawDistance <= 2000 ? rawDistance : null;
-      const isUpvoted = upvotedIncidentIds.has(item.id);
+      const isUpvoted = Boolean(upvotedIds[item.id]);
 
       return (
         <IncidentFeedCard
@@ -153,25 +238,38 @@ export default function FeedScreen() {
         />
       );
     },
-    [getDistanceTo, upvotedIncidentIds, handleUpvote, handleOpenMap]
+    [getDistanceTo, upvotedIds, handleUpvote, handleOpenMap]
   );
 
   return (
     <View style={styles.container}>
-      {/* 1. Top Navigation Bar Minimalis */}
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
         <Text style={styles.wordmark}>Mamori</Text>
 
         <View style={styles.topActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Filter kategori laporan"
+            accessibilityLabel="Cari laporan kampus"
+            hitSlop={8}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            onPress={handleToggleSearch}
+          >
+            <Ionicons
+              name={searchOpen ? 'close-outline' : 'search-outline'}
+              size={22}
+              color={colors.textMain}
+            />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Urutkan dan saring laporan"
             hitSlop={8}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
             onPress={() => setFilterSheetVisible(true)}
           >
             <Ionicons name="options-outline" size={22} color={colors.textMain} />
-            {selectedCategory !== 'all' && <View style={styles.activeFilterDot} />}
+            {hasCustomSortOrFilter && <View style={styles.activeFilterDot} />}
           </Pressable>
 
           <Pressable
@@ -187,11 +285,94 @@ export default function FeedScreen() {
         </View>
       </View>
 
-      {/* 2. Switcher 2-Tab Bersih ("Untuk Anda" | "Terdekat") */}
+      {searchOpen && (
+        <View style={styles.searchBarRow}>
+          <Ionicons name="search-outline" size={17} color={colors.textMuted} />
+          <TextInput
+            autoFocus
+            style={styles.searchInput}
+            placeholder="Cari gedung (mis. GKB 3), masalah, atau pelapor..."
+            placeholderTextColor={colors.textLight}
+            value={searchText}
+            onChangeText={handleSearchChange}
+            returnKeyType="search"
+            autoCapitalize="none"
+          />
+          {isSearching ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : searchText.length > 0 ? (
+            <Pressable hitSlop={8} onPress={() => handleSearchChange('')}>
+              <Ionicons name="close-circle" size={17} color={colors.textLight} />
+            </Pressable>
+          ) : null}
+        </View>
+      )}
+
+      <SyncAndOfflineBanner />
+
+      <View style={styles.storyStrip}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.storyStripContent}
+        >
+          {FILTER_OPTIONS.map((opt) => {
+            const active = selectedCategory === opt.key;
+            const iconName =
+              opt.key === 'all'
+                ? 'apps-outline'
+                : (CATEGORY_METADATA[opt.key].icon as any);
+            const shortTitle =
+              opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
+            return (
+              <Pressable
+                key={opt.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter ${shortTitle}`}
+                onPress={() => setSelectedCategory(opt.key)}
+                style={({ pressed }) => [
+                  styles.storyItem,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View
+                  style={[styles.storyRing, active && styles.storyRingActive]}
+                >
+                  <View
+                    style={[
+                      styles.storyInner,
+                      active && styles.storyInnerActive,
+                    ]}
+                  >
+                    <Ionicons
+                      name={iconName}
+                      size={21}
+                      color={active ? colors.verified : colors.textMain}
+                    />
+                  </View>
+                </View>
+                <Text
+                  style={[
+                    styles.storyLabel,
+                    active && styles.storyLabelActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {shortTitle}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
       <View style={styles.switcherRow}>
         <Pressable
           style={styles.switcherTab}
-          onPress={() => setFeedMode('for_you')}
+          onPress={() => {
+            setFeedMode('for_you');
+            if (sortOption === 'nearby') setSortOption('newest');
+          }}
         >
           <Text
             style={[
@@ -206,7 +387,10 @@ export default function FeedScreen() {
 
         <Pressable
           style={styles.switcherTab}
-          onPress={() => setFeedMode('nearby')}
+          onPress={() => {
+            setFeedMode('nearby');
+            setSortOption('nearby');
+          }}
         >
           <Text
             style={[
@@ -220,48 +404,89 @@ export default function FeedScreen() {
         </Pressable>
       </View>
 
-      {/* Indikator tipis hanya saat pengguna mengaktifkan filter spesifik */}
-      {selectedCategory !== 'all' && (
+      {hasAnyActiveFilter && (
         <View style={styles.activeFilterBanner}>
-          <Text style={styles.activeFilterText}>
-            Menampilkan: {CATEGORY_METADATA[selectedCategory].label}
+          <Text style={styles.activeFilterText} numberOfLines={1}>
+            {[
+              selectedCategory !== 'all'
+                ? CATEGORY_METADATA[selectedCategory].label
+                : null,
+              sortOption !== 'newest'
+                ? SORT_OPTIONS.find((s) => s.key === sortOption)?.label
+                : null,
+              severityFilter !== 'all'
+                ? `Urgensi ${SEVERITY_FILTERS.find((s) => s.key === severityFilter)?.label}`
+                : null,
+              statusFilter !== 'all'
+                ? STATUS_FILTERS.find((s) => s.key === statusFilter)?.label
+                : null,
+              onlyEvacuation ? 'Jalur Evakuasi' : null,
+            ]
+              .filter(Boolean)
+              .join(' • ')}
           </Text>
-          <Pressable onPress={() => setSelectedCategory('all')} hitSlop={8}>
+          <Pressable onPress={resetAllFilters} hitSlop={8}>
             <Text style={styles.resetFilterText}>Reset</Text>
           </Pressable>
         </View>
       )}
 
-      {/* 3. Full-Bleed Timeline */}
-      <FlatList
-        data={displayedIncidents}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        contentContainerStyle={styles.feedContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Ionicons name="checkmark-done-outline" size={32} color={colors.textLight} />
-            <Text style={styles.emptyTitle}>Belum ada laporan pada filter ini</Text>
-            <Pressable
-              style={styles.emptyResetBtn}
-              onPress={() => setSelectedCategory('all')}
-            >
-              <Text style={styles.emptyResetText}>Tampilkan Semua Laporan</Text>
-            </Pressable>
-          </View>
-        }
-      />
+      {isLoadingFeed && displayedIncidents.length === 0 ? (
+        <View style={styles.emptyState}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.emptyTitle}>Memuat lini masa kampus...</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={displayedIncidents}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={styles.feedContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={refreshIncidents}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Ionicons
+                name={incidents.length === 0 ? 'document-text-outline' : 'search-outline'}
+                size={30}
+                color={colors.textLight}
+              />
+              <Text style={styles.emptyTitle}>
+                {searchText.trim()
+                  ? `Tidak ada hasil untuk "${searchText.trim()}"`
+                  : incidents.length === 0
+                  ? 'Belum ada laporan masuk dari sivitas kampus'
+                  : 'Belum ada laporan pada filter ini'}
+              </Text>
+              <Pressable
+                style={styles.emptyResetBtn}
+                onPress={() => {
+                  if (incidents.length === 0 && !searchText.trim() && !hasAnyActiveFilter) {
+                    refreshIncidents();
+                  } else {
+                    resetAllFilters();
+                    handleSearchChange('');
+                  }
+                }}
+              >
+                <Text style={styles.emptyResetText}>
+                  {incidents.length === 0 && !searchText.trim() && !hasAnyActiveFilter
+                    ? 'Muat Ulang Data'
+                    : 'Atur Ulang Filter'}
+                </Text>
+              </Pressable>
+            </View>
+          }
+        />
+      )}
 
-      {/* 4. Bottom Sheet Filter Minimalis (Tersembunyi secara default) */}
       <Modal
         visible={filterSheetVisible}
         transparent
@@ -276,12 +501,14 @@ export default function FeedScreen() {
           <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 20) }]}>
             <View style={styles.sheetHandle} />
             <View style={styles.sheetHeaderRow}>
-              <Text style={styles.sheetTitle}>Filter Topik Laporan</Text>
-              {selectedCategory !== 'all' && (
+              <Text style={styles.sheetTitle}>Urutkan & Saring Laporan</Text>
+              {hasCustomSortOrFilter && (
                 <Pressable
                   onPress={() => {
-                    setSelectedCategory('all');
-                    setFilterSheetVisible(false);
+                    setSortOption('newest');
+                    setSeverityFilter('all');
+                    setStatusFilter('all');
+                    setOnlyEvacuation(false);
                   }}
                 >
                   <Text style={styles.resetFilterText}>Atur Ulang</Text>
@@ -289,36 +516,116 @@ export default function FeedScreen() {
               )}
             </View>
 
-            {FILTER_OPTIONS.map((opt) => {
-              const active = selectedCategory === opt.key;
-              return (
-                <Pressable
-                  key={opt.key}
-                  style={styles.filterOptionRow}
-                  onPress={() => {
-                    setSelectedCategory(opt.key);
-                    setFilterSheetVisible(false);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.filterOptionLabel,
-                      active && styles.filterOptionLabelActive,
-                    ]}
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.sheetSectionLabel}>Urutkan Berdasarkan</Text>
+              {SORT_OPTIONS.map((opt) => {
+                const active = sortOption === opt.key;
+                return (
+                  <Pressable
+                    key={opt.key}
+                    style={styles.filterOptionRow}
+                    onPress={() => setSortOption(opt.key)}
                   >
-                    {opt.label}
-                  </Text>
-                  {active && (
-                    <Ionicons name="checkmark" size={18} color={colors.primary} />
-                  )}
-                </Pressable>
-              );
-            })}
+                    <View style={styles.filterOptionLeft}>
+                      <Ionicons
+                        name={opt.icon}
+                        size={18}
+                        color={active ? colors.verified : colors.textMuted}
+                      />
+                      <Text
+                        style={[
+                          styles.filterOptionLabel,
+                          active && styles.filterOptionLabelActive,
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </View>
+                    {active && (
+                      <Ionicons name="checkmark" size={18} color={colors.verified} />
+                    )}
+                  </Pressable>
+                );
+              })}
+
+              <Text style={styles.sheetSectionLabel}>Tingkat Urgensi</Text>
+              <View style={styles.filterChipsRow}>
+                {SEVERITY_FILTERS.map((opt) => {
+                  const active = severityFilter === opt.key;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      onPress={() => setSeverityFilter(opt.key)}
+                      style={[
+                        styles.filterChip,
+                        active && styles.filterChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          active && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.sheetSectionLabel}>Status Penanganan</Text>
+              <View style={styles.filterChipsRow}>
+                {STATUS_FILTERS.map((opt) => {
+                  const active = statusFilter === opt.key;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      onPress={() => setStatusFilter(opt.key)}
+                      style={[
+                        styles.filterChip,
+                        active && styles.filterChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          active && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={styles.evacFilterRow}>
+                <Text style={styles.filterOptionLabel}>
+                  Hanya Penghalang Jalur Evakuasi
+                </Text>
+                <Switch
+                  value={onlyEvacuation}
+                  onValueChange={setOnlyEvacuation}
+                  trackColor={{ false: colors.border, true: colors.danger }}
+                  thumbColor={colors.textOnAccent}
+                />
+              </View>
+            </ScrollView>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.applySheetBtn,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => setFilterSheetVisible(false)}
+            >
+              <Text style={styles.applySheetBtnText}>Terapkan</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>
 
-      {/* 5. Bottom Sheet Detail & Progres Tindak Lanjut */}
       <Modal
         visible={detailIncident !== null}
         transparent
@@ -342,12 +649,17 @@ export default function FeedScreen() {
                 <View style={styles.detailMetaRow}>
                   <Text style={styles.detailCategory}>
                     {CATEGORY_METADATA[detailIncident.category].label} •{' '}
-                    {detailIncident.locationLabel || 'Area Kampus'}
+                    {detailIncident.locationLabel || 'UMM Kampus 3'}
                   </Text>
                   <Text
                     style={[
                       styles.detailStatusText,
-                      { color: STATUS_METADATA[detailIncident.status].color },
+                      {
+                        color: resolveBadgePalette(
+                          STATUS_METADATA[detailIncident.status],
+                          isDark
+                        ).color,
+                      },
                     ]}
                   >
                     {STATUS_METADATA[detailIncident.status].label}
@@ -407,279 +719,12 @@ export default function FeedScreen() {
         </View>
       </Modal>
 
-      {/* 6. Auth Sheet untuk Deferred Login */}
       <AuthSheet
         visible={authSheetVisible}
         onClose={() => setAuthSheetVisible(false)}
         title="Masuk untuk Konfirmasi"
-        subtitle="Konfirmasi 'Masih ada' memerlukan akun sivitas kampus agar prioritas penanganan tercatat secara valid."
+        subtitle="Konfirmasi 'Masih ada' memerlukan akun sivitas UMM agar prioritas penanganan tercatat valid."
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 10,
-    backgroundColor: colors.surface,
-  },
-  wordmark: {
-    fontSize: 23,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    letterSpacing: -0.6,
-  },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  iconBtn: {
-    position: 'relative',
-    padding: 2,
-  },
-  activeFilterDot: {
-    position: 'absolute',
-    top: 1,
-    right: 0,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: colors.verified,
-  },
-  alertBadgeDot: {
-    position: 'absolute',
-    top: 1,
-    right: 1,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: colors.danger,
-  },
-  switcherRow: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
-  switcherTab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 11,
-    position: 'relative',
-  },
-  switcherText: {
-    fontSize: 14,
-    fontWeight: typography.weight.medium,
-    color: colors.textMuted,
-  },
-  switcherTextActive: {
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  switcherIndicator: {
-    position: 'absolute',
-    bottom: 0,
-    height: 2,
-    width: '48%',
-    backgroundColor: colors.primary,
-  },
-  activeFilterBanner: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 8,
-    backgroundColor: colors.surfaceSubtle,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
-  activeFilterText: {
-    fontSize: 12,
-    color: colors.secondary,
-    fontWeight: typography.weight.medium,
-  },
-  resetFilterText: {
-    fontSize: 12,
-    color: colors.verified,
-    fontWeight: typography.weight.semibold,
-  },
-  feedContent: {
-    paddingBottom: 32,
-  },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 64,
-    paddingHorizontal: spacing.xl,
-    gap: 10,
-  },
-  emptyTitle: {
-    fontSize: 14,
-    color: colors.textMuted,
-  },
-  emptyResetBtn: {
-    marginTop: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  emptyResetText: {
-    fontSize: 13,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  sheetOverlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  sheetBackdrop: {
-    flex: 1,
-  },
-  sheetCard: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 10,
-  },
-  sheetHandle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.borderDark,
-    marginBottom: 14,
-  },
-  sheetHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  sheetTitle: {
-    fontSize: 16,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-  },
-  filterOptionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
-  filterOptionLabel: {
-    fontSize: 14,
-    color: colors.textBody,
-  },
-  filterOptionLabelActive: {
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  detailSheetCard: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 10,
-    maxHeight: '78%',
-  },
-  detailMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  detailCategory: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontWeight: typography.weight.medium,
-  },
-  detailStatusText: {
-    fontSize: 12,
-    fontWeight: typography.weight.semibold,
-  },
-  detailTitle: {
-    fontSize: 18,
-    fontWeight: typography.weight.bold,
-    color: colors.textMain,
-    lineHeight: 24,
-    marginBottom: 8,
-  },
-  detailBody: {
-    fontSize: 14,
-    color: colors.textBody,
-    lineHeight: 21,
-    marginBottom: 16,
-  },
-  detailStatsBox: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: colors.hairline,
-    paddingVertical: 12,
-    marginBottom: 18,
-  },
-  detailStatItem: {
-    flex: 1,
-  },
-  detailStatLabel: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginBottom: 2,
-  },
-  detailStatValue: {
-    fontSize: 13,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  detailActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  detailSecondaryBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  detailSecondaryText: {
-    fontSize: 14,
-    fontWeight: typography.weight.semibold,
-    color: colors.textMain,
-  },
-  detailPrimaryBtn: {
-    flex: 1.4,
-    height: 44,
-    borderRadius: radii.sm,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-  },
-  detailPrimaryText: {
-    fontSize: 14,
-    fontWeight: typography.weight.semibold,
-    color: colors.textInverse,
-  },
-  pressed: {
-    opacity: 0.65,
-  },
-});
