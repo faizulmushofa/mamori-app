@@ -7,6 +7,7 @@ import { REPORT_DEFAULT_TITLE, REPORT_PHOTO_BYTES_ESTIMATE } from '../lib/consta
 import type {
   CampusId,
   IncidentCategory,
+  IncidentPhotoType,
   IncidentSeverity,
 } from '../lib/types/incident.types';
 import type { ReportCategory } from '../lib/types/storage.types';
@@ -18,14 +19,13 @@ export interface ReportDraftPayload {
   description: string;
   category: IncidentCategory;
   severity: IncidentSeverity;
-  blocksEvacuation: boolean;
   photoUri: string | null;
+  photoUris?: string[];
   photoCapturedAt: string;
   coords: Coordinates | null;
 }
 
 interface UseReportSubmissionOptions {
-  /** Kembalikan `true` bila pengguna sudah terautentikasi. */
   isAuthenticated: boolean;
   isOnline: boolean;
   detectedCampus: CampusZone | null;
@@ -39,22 +39,26 @@ interface UseReportSubmissionOptions {
     description: string;
     category: IncidentCategory;
     severity: IncidentSeverity;
-    blocksEvacuation: boolean;
     coordinates: Coordinates;
     campusId: CampusId;
     locationLabel: string;
     photoUrl?: string;
+    photoUrls?: string[];
     reporterId?: string;
     reporterName: string;
   }) => Promise<unknown>;
+  attachPhotoToIncident?: (payload: {
+    incidentId: string;
+    photoUri: string;
+    photoType: IncidentPhotoType;
+    caption?: string;
+  }) => Promise<{ ok: boolean; resolved: boolean; errorMessage?: string }>;
 }
 
-/** Ubah kategori insiden ke kategori penyimpanan draf offline. */
 function toReportCategory(category: IncidentCategory): ReportCategory {
   return category === 'bencana' ? 'risiko-bencana' : category;
 }
 
-/** Gabungkan judul & keterangan menjadi satu deskripsi draf. */
 function composeDraftDescription(title: string, description: string): string {
   const trimmedTitle = title.trim();
   const trimmedDescription = description.trim();
@@ -65,8 +69,7 @@ function composeDraftDescription(title: string, description: string): string {
 }
 
 /**
- * Alur simpan draf offline & publikasi laporan dari komposer.
- * Memisahkan validasi, pemanggilan aksi, dan umpan balik dialog dari UI layar.
+ * Alur simpan draf offline, publikasi laporan multi-foto, & gabung foto bukti/selesai.
  */
 export function useReportSubmission({
   isAuthenticated,
@@ -78,6 +81,7 @@ export function useReportSubmission({
   onResetComposer,
   reloadDrafts,
   publishIncident,
+  attachPhotoToIncident,
 }: UseReportSubmissionOptions) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -89,6 +93,7 @@ export function useReportSubmission({
         const now = Date.now();
         const draftId = `draft-${now}`;
         const userCoords = payload.coords ?? DEFAULT_CAMPUS.demoAnchor;
+        const primaryUri = payload.photoUris?.[0] ?? payload.photoUri;
 
         await saveDraft({
           id: draftId,
@@ -103,11 +108,10 @@ export function useReportSubmission({
             payload.description
           ),
           severity: payload.severity,
-          blocksEvacuation: payload.blocksEvacuation,
           photo: {
             id: `photo-${now}`,
             fileName: `photo_${now}.jpg`,
-            localUri: payload.photoUri ?? undefined,
+            localUri: primaryUri ?? undefined,
             mimeType: 'image/jpeg',
             bytes: REPORT_PHOTO_BYTES_ESTIMATE,
           },
@@ -181,16 +185,22 @@ export function useReportSubmission({
 
       try {
         setIsSubmitting(true);
+        const photoUrls = payload.photoUris?.length
+          ? payload.photoUris
+          : payload.photoUri
+          ? [payload.photoUri]
+          : undefined;
+
         await publishIncident({
           title: payload.title.trim(),
           description: payload.description.trim() || payload.title.trim(),
           category: payload.category,
           severity: payload.severity,
-          blocksEvacuation: payload.blocksEvacuation,
           coordinates: payload.coords ?? DEFAULT_CAMPUS.demoAnchor,
           campusId: detectedCampus.id,
           locationLabel: detectedCampus.shortName,
-          photoUrl: payload.photoUri ?? undefined,
+          photoUrl: photoUrls?.[0],
+          photoUrls,
           reporterId: userId,
           reporterName: userName ?? 'Sivitas UMM',
         });
@@ -225,5 +235,89 @@ export function useReportSubmission({
     ]
   );
 
-  return { isSubmitting, submitReport, saveOfflineDraft };
+  const submitAttachedPhotos = useCallback(
+    async (params: {
+      incidentId: string;
+      photoUris: string[];
+      photoType: IncidentPhotoType;
+      caption?: string;
+    }) => {
+      if (!isOnline) {
+        Alert.alert(
+          'Butuh Koneksi Internet',
+          'Menambahkan foto bukti ke laporan yang sudah tayang memerlukan koneksi online.'
+        );
+        return;
+      }
+      if (!isAuthenticated) {
+        onRequireAuth();
+        return;
+      }
+      if (params.photoUris.length === 0) {
+        Alert.alert('Foto Belum Diambil', 'Ambil minimal 1 foto bukti lapangan.');
+        return;
+      }
+      if (!attachPhotoToIncident) return;
+
+      try {
+        setIsSubmitting(true);
+        let becameResolved = false;
+        let successCount = 0;
+        let lastError = '';
+
+        for (const uri of params.photoUris) {
+          const res = await attachPhotoToIncident({
+            incidentId: params.incidentId,
+            photoUri: uri,
+            photoType: params.photoType,
+            caption: params.caption,
+          });
+          if (res.ok) {
+            successCount += 1;
+            if (res.resolved) becameResolved = true;
+          } else if (res.errorMessage) {
+            lastError = res.errorMessage;
+          }
+        }
+
+        if (successCount === 0) {
+          Alert.alert(
+            'Gagal Mengunggah Foto',
+            lastError || 'Terjadi kendala saat mengunggah foto.'
+          );
+          return;
+        }
+
+        onResetComposer();
+
+        const title = becameResolved
+          ? 'Laporan Resmi Selesai'
+          : params.photoType === 'resolution'
+          ? 'Bukti Selesai Diunggah'
+          : 'Foto Bukti Digabungkan';
+
+        const message = becameResolved
+          ? 'Foto bukti perbaikan telah diterima dan status laporan resmi berubah menjadi Selesai.'
+          : params.photoType === 'resolution'
+          ? 'Foto bukti selesai telah ditambahkan ke postingan dan suara "Sudah Beres" Anda tercatat.'
+          : `${successCount} foto bukti tambahan berhasil digabungkan ke postingan laporan ini.`;
+
+        Alert.alert(title, message, [
+          {
+            text: 'Lihat di Feed',
+            onPress: () =>
+              router.replace({
+                pathname: '/(tabs)',
+                params: { incidentId: params.incidentId, focusTs: String(Date.now()) },
+              }),
+          },
+        ]);
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [attachPhotoToIncident, isAuthenticated, isOnline, onRequireAuth, onResetComposer, router]
+  );
+
+  return { isSubmitting, submitReport, saveOfflineDraft, submitAttachedPhotos };
 }

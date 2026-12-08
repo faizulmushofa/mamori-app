@@ -32,7 +32,6 @@ export function useIncidentFeedController({
   const [selectedCategory, setSelectedCategory] = useState<'all' | IncidentCategory>('all');
   const [severityFilter, setSeverityFilter] = useState<'all' | IncidentSeverity>('all');
   const [statusFilter, setStatusFilter] = useState<FeedStatusFilter>('all');
-  const [onlyEvacuation, setOnlyEvacuation] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchText, setSearchText] = useState<string>('');
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -83,18 +82,13 @@ export function useIncidentFeedController({
   }, [statusFilter]);
 
   useEffect(() => {
-    pipelineRef.current?.setOnlyEvacuation(onlyEvacuation);
-  }, [onlyEvacuation]);
-
-  useEffect(() => {
     pipelineRef.current?.setUserCoords(userCoords);
   }, [userCoords]);
 
   const hasCustomSortOrFilter =
     sortOption !== 'newest' ||
     severityFilter !== 'all' ||
-    statusFilter !== 'all' ||
-    onlyEvacuation;
+    statusFilter !== 'all';
 
   const hasAnyActiveFilter = selectedCategory !== 'all' || hasCustomSortOrFilter;
 
@@ -102,7 +96,6 @@ export function useIncidentFeedController({
     setSortOption('newest');
     setSeverityFilter('all');
     setStatusFilter('all');
-    setOnlyEvacuation(false);
   }, []);
 
   const resetAllFilters = useCallback(() => {
@@ -142,7 +135,7 @@ export function useIncidentFeedController({
   const urgentCount = useMemo(
     () =>
       incidents.filter(
-        (item) => item.evacuationBarrier && item.status !== 'selesai'
+        (item) => item.severity === 'tinggi' && item.status !== 'selesai'
       ).length,
     [incidents]
   );
@@ -158,8 +151,6 @@ export function useIncidentFeedController({
     setSeverityFilter,
     statusFilter,
     setStatusFilter,
-    onlyEvacuation,
-    setOnlyEvacuation,
     searchOpen,
     searchText,
     isSearching,

@@ -13,8 +13,11 @@ import type {
   DbIncidentStatus,
   IncidentCategory,
   IncidentItem,
+  IncidentPhotoItem,
+  IncidentPhotoType,
   IncidentSeverity,
   IncidentStatus,
+  IncidentVoteType,
 } from '../types/incident.types.ts';
 import { isPointInsidePolygon } from './geo.actions.ts';
 import { loadCachedIncidents, saveCachedIncidents } from './cache.actions.ts';
@@ -31,16 +34,25 @@ export interface CreateIncidentPayload {
   description: string;
   category: IncidentCategory;
   severity: IncidentSeverity;
-  blocksEvacuation: boolean;
   coordinates: Coordinates;
   locationLabel?: string;
   photoUri?: string | null;
+  photoUris?: string[];
+}
+
+export interface AddIncidentPhotoPayload {
+  incidentId: string;
+  photoUri: string;
+  photoType: IncidentPhotoType;
+  caption?: string;
 }
 
 export interface SubmitIncidentResult {
   incidentId: string | null;
   photoUrl: string | null;
+  photoUrls?: string[];
   syncedRemotely: boolean;
+  resolved?: boolean;
 }
 
 const DB_TO_UI_CATEGORY: Record<DbIncidentCategory, IncidentCategory> = {
@@ -85,6 +97,15 @@ const DB_TO_UI_STATUS: Record<DbIncidentStatus, IncidentStatus> = {
   reopened: 'dilaporkan',
 };
 
+const UI_TO_DB_STATUS: Record<IncidentStatus, DbIncidentStatus> = {
+  dilaporkan: 'reported',
+  terverifikasi: 'verified',
+  diteruskan: 'forwarded',
+  dikerjakan: 'in_progress',
+  selesai: 'resolved',
+  ditolak: 'rejected',
+};
+
 export function mapDbCategoryToUi(category: DbIncidentCategory): IncidentCategory {
   return DB_TO_UI_CATEGORY[category] ?? 'lainnya';
 }
@@ -105,6 +126,10 @@ export function mapDbStatusToUi(status: DbIncidentStatus): IncidentStatus {
   return DB_TO_UI_STATUS[status] ?? 'dilaporkan';
 }
 
+export function mapUiStatusToDb(status: IncidentStatus): DbIncidentStatus {
+  return UI_TO_DB_STATUS[status] ?? 'reported';
+}
+
 export function resolveCampusIdForCoords(
   latitude: number,
   longitude: number
@@ -113,6 +138,15 @@ export function resolveCampusIdForCoords(
     isPointInsidePolygon({ latitude, longitude }, campus.boundary)
   );
   return matched?.id ?? 'umm-3';
+}
+
+function resolveStorageUrl(path: string | null | undefined, baseUrl?: string): string | undefined {
+  if (!path) return undefined;
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
+  if (!baseUrl) return undefined;
+  return buildPublicUrl(baseUrl, BUCKET_REPORT_PHOTOS, path);
 }
 
 /**
@@ -125,18 +159,33 @@ export function mapFeedViewRowToIncident(
   const campusId = resolveCampusIdForCoords(row.latitude, row.longitude);
   const matchedCampus = UMM_CAMPUSES.find((c) => c.id === campusId);
 
-  let photoUrl: string | undefined;
-  if (row.photo_storage_path) {
-    if (row.photo_storage_path.startsWith('http')) {
-      photoUrl = row.photo_storage_path;
-    } else if (publicStorageBaseUrl) {
-      photoUrl = buildPublicUrl(
-        publicStorageBaseUrl,
-        BUCKET_REPORT_PHOTOS,
-        row.photo_storage_path
-      );
-    }
-  }
+  const photos: IncidentPhotoItem[] = Array.isArray(row.photos)
+    ? row.photos
+        .map((p) => {
+          const url = resolveStorageUrl(p.storage_path, publicStorageBaseUrl);
+          if (!url) return null;
+          const item: IncidentPhotoItem = {
+            id: p.id,
+            url,
+            photoType: p.photo_type === 'resolution' ? 'resolution' : 'evidence',
+            caption: p.caption ?? undefined,
+            uploadedBy: p.uploaded_by,
+            uploaderName: p.uploader_name?.trim() || 'Sivitas UMM',
+            uploadedAt: p.uploaded_at,
+          };
+          return item;
+        })
+        .filter((x): x is IncidentPhotoItem => x !== null)
+    : [];
+
+  const primaryEvidence =
+    photos.find((p) => p.photoType === 'evidence')?.url ??
+    resolveStorageUrl(row.photo_storage_path, publicStorageBaseUrl) ??
+    photos[0]?.url;
+
+  const afterPhotoUrl =
+    photos.find((p) => p.photoType === 'resolution')?.url ??
+    resolveStorageUrl(row.resolution_photo_storage_path, publicStorageBaseUrl);
 
   return {
     id: row.id,
@@ -152,15 +201,25 @@ export function mapFeedViewRowToIncident(
     },
     locationLabel:
       row.location_label?.trim() || matchedCampus?.shortName || 'UMM Kampus 3',
-    photoUrl,
+    photoUrl: primaryEvidence,
+    afterPhotoUrl,
+    photos,
     reporterId: row.reporter_id || undefined,
     reporterName: row.reporter_name?.trim() || 'Sivitas UMM',
     reporterAvatarUrl: row.reporter_avatar_url || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    evacuationBarrier: Boolean(row.blocks_evacuation),
     confirmationsCount: Math.max(1, Number(row.confirmations_count ?? 1)),
-    commentsCount: Math.max(0, Number(row.comments_count ?? 0)),
+    verifyTarget: row.verify_target != null ? Number(row.verify_target) : 3,
+    resolveVotesCount: Math.max(0, Number(row.resolve_votes_count ?? 0)),
+    resolveTarget: row.resolve_target != null ? Number(row.resolve_target) : 2,
+    requireResolutionPhoto: row.require_resolution_photo ?? true,
+    hasResolutionPhoto: Boolean(row.has_resolution_photo ?? afterPhotoUrl),
+    duplicateRadiusMeters:
+      row.duplicate_radius_meters != null ? Number(row.duplicate_radius_meters) : 10,
+    maxPhotosPerIncident:
+      row.max_photos_per_incident != null ? Number(row.max_photos_per_incident) : 5,
+    commentsCount: Math.max(0, Number(row.comments_count ?? Math.max(0, photos.length - 1))),
     verifiedBy:
       row.verification_source === 'resmi'
         ? 'resmi'
@@ -236,7 +295,6 @@ export function isTransportOrNetworkError(error: unknown): boolean {
     return true;
   }
 
-  // Kode error PostgREST/Postgres menandakan server MERESPONS (Online)
   if (typeof errObj.code === 'string' && errObj.code.trim().length > 0) {
     return false;
   }
@@ -330,8 +388,48 @@ export async function fetchIncidentsWithFallback(): Promise<FetchIncidentsResult
   }
 }
 
+async function uploadAndConfirmPhoto(
+  supabase: Awaited<ReturnType<typeof getSupabaseClient>>,
+  supabaseBaseUrl: string,
+  attachmentId: string,
+  storagePath: string,
+  binary: { buffer: ArrayBuffer; mimeType: string }
+): Promise<{ publicUrl: string | null; resolved: boolean }> {
+  const { error: uploadError } = await supabase.storage
+    .from(BUCKET_REPORT_PHOTOS)
+    .upload(storagePath, binary.buffer, {
+      contentType: binary.mimeType,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    return { publicUrl: null, resolved: false };
+  }
+
+  const { data: confirmData, error: confirmError } = await supabase.rpc(
+    'confirm_photo_upload',
+    { p_attachment_id: attachmentId }
+  );
+
+  if (confirmError) {
+    return { publicUrl: null, resolved: false };
+  }
+
+  const publicUrl = supabaseBaseUrl
+    ? buildPublicUrl(supabaseBaseUrl, BUCKET_REPORT_PHOTOS, storagePath)
+    : null;
+
+  const resolved = Boolean(
+    confirmData && typeof confirmData === 'object' && 'resolved' in confirmData
+      ? (confirmData as { resolved?: boolean }).resolved
+      : false
+  );
+
+  return { publicUrl, resolved };
+}
+
 /**
- * Kirim laporan baru ke Supabase melalui RPC `submit_report_v2` dan unggah foto ke bucket `report-photos`.
+ * Kirim laporan baru (mendukung 1 atau banyak foto sekaligus) ke Supabase.
  */
 export async function submitIncidentToSupabase(
   payload: CreateIncidentPayload
@@ -342,7 +440,14 @@ export async function submitIncidentToSupabase(
     const supabase = await getSupabaseClient();
     const dbCategory = mapUiCategoryToDb(payload.category);
     const dbSeverity = mapUiSeverityToDb(payload.severity);
-    const photoBinary = await preparePhotoBinary(payload.photoUri);
+
+    const uris = payload.photoUris?.length
+      ? payload.photoUris
+      : payload.photoUri
+      ? [payload.photoUri]
+      : [];
+
+    const firstBinary = await preparePhotoBinary(uris[0]);
 
     const { data, error } = await supabase.rpc('submit_report_v2', {
       p_title: payload.title.trim(),
@@ -354,84 +459,56 @@ export async function submitIncidentToSupabase(
       p_longitude: payload.coordinates.longitude,
       p_latitude: payload.coordinates.latitude,
       p_severity: dbSeverity,
-      p_blocks_evacuation: payload.blocksEvacuation,
       p_location_label: payload.locationLabel ?? 'UMM Kampus 3',
       p_incident_id: null,
-      p_photo_file_bytes: photoBinary?.bytes ?? null,
-      p_photo_mime: photoBinary?.mimeType ?? null,
+      p_photo_type: 'evidence',
+      p_photo_caption: null,
+      p_photo_file_bytes: firstBinary?.bytes ?? null,
+      p_photo_mime: firstBinary?.mimeType ?? null,
     });
 
-    let rpcResult = data as {
+    const rpcResult = data as {
       incident_id?: string;
       attachment_id?: string | null;
       storage_path?: string | null;
     } | null;
 
     if (error || !rpcResult?.incident_id) {
-      const { data: v1Data, error: v1Error } = await supabase.rpc(
-        'submit_report',
-        {
-          p_category: dbCategory,
-          p_longitude: payload.coordinates.longitude,
-          p_latitude: payload.coordinates.latitude,
-          p_severity: dbSeverity,
-          p_description: (
-            payload.description.trim() || payload.title.trim()
-          ).slice(0, 280),
-          p_blocks_evacuation: payload.blocksEvacuation,
-          p_incident_id: null,
-          p_report_type: 'initial',
-          p_photo_file_bytes: photoBinary?.bytes ?? null,
-          p_photo_mime: photoBinary?.mimeType ?? null,
-        }
-      );
-
-      if (v1Error || !v1Data?.incident_id) {
-        return { incidentId: null, photoUrl: null, syncedRemotely: false };
-      }
-
-      rpcResult = v1Data as {
-        incident_id?: string;
-        attachment_id?: string | null;
-        storage_path?: string | null;
-      };
+      return { incidentId: null, photoUrl: null, syncedRemotely: false };
     }
 
-    let uploadedPhotoUrl: string | null = null;
-    if (
-      photoBinary &&
-      rpcResult.attachment_id &&
-      rpcResult.storage_path
-    ) {
-      const storagePath = String(rpcResult.storage_path);
-      const { error: uploadError } = await supabase.storage
-        .from(BUCKET_REPORT_PHOTOS)
-        .upload(storagePath, photoBinary.buffer, {
-          contentType: photoBinary.mimeType,
-          upsert: false,
-        });
+    const incidentId = String(rpcResult.incident_id);
+    const uploadedPhotoUrls: string[] = [];
 
-      if (!uploadError) {
-        const { error: confirmError } = await supabase.rpc(
-          'confirm_photo_upload',
-          {
-            p_attachment_id: rpcResult.attachment_id,
-          }
-        );
+    if (firstBinary && rpcResult.attachment_id && rpcResult.storage_path) {
+      const uploaded = await uploadAndConfirmPhoto(
+        supabase,
+        supabaseBaseUrl,
+        String(rpcResult.attachment_id),
+        String(rpcResult.storage_path),
+        firstBinary
+      );
+      if (uploaded.publicUrl) {
+        uploadedPhotoUrls.push(uploaded.publicUrl);
+      }
+    }
 
-        if (!confirmError && supabaseBaseUrl) {
-          uploadedPhotoUrl = buildPublicUrl(
-            supabaseBaseUrl,
-            BUCKET_REPORT_PHOTOS,
-            storagePath
-          );
-        }
+    // Unggah foto tambahan (slide ke-2 dst) ke incident_id yang sama
+    for (let i = 1; i < uris.length; i++) {
+      const extraResult = await addIncidentPhotoToSupabase({
+        incidentId,
+        photoUri: uris[i],
+        photoType: 'evidence',
+      });
+      if (extraResult.photoUrl) {
+        uploadedPhotoUrls.push(extraResult.photoUrl);
       }
     }
 
     return {
-      incidentId: String(rpcResult.incident_id),
-      photoUrl: uploadedPhotoUrl,
+      incidentId,
+      photoUrl: uploadedPhotoUrls[0] ?? null,
+      photoUrls: uploadedPhotoUrls,
       syncedRemotely: true,
     };
   } catch {
@@ -440,11 +517,105 @@ export async function submitIncidentToSupabase(
 }
 
 /**
- * Toggle konfirmasi "Masih ada" di Supabase melalui RPC `toggle_incident_confirmation`.
+ * Menggabungkan foto bukti tambahan ('evidence') atau foto bukti selesai ('resolution')
+ * dari sivitas mana pun ke sebuah laporan yang sudah ada.
+ */
+export async function addIncidentPhotoToSupabase(
+  payload: AddIncidentPhotoPayload
+): Promise<{
+  ok: boolean;
+  photoUrl: string | null;
+  resolved: boolean;
+  errorMessage?: string;
+}> {
+  const supabaseBaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
+
+  try {
+    const supabase = await getSupabaseClient();
+    const binary = await preparePhotoBinary(payload.photoUri);
+    if (!binary) {
+      return {
+        ok: false,
+        photoUrl: null,
+        resolved: false,
+        errorMessage: 'Berkas foto tidak valid atau melebihi batas 10 MB.',
+      };
+    }
+
+    const { data, error } = await supabase.rpc('submit_report_v2', {
+      p_title: '',
+      p_description: '',
+      p_category: 'other',
+      p_longitude: 0,
+      p_latitude: 0,
+      p_severity: 'medium',
+      p_location_label: null,
+      p_incident_id: payload.incidentId,
+      p_photo_type: payload.photoType,
+      p_photo_caption: payload.caption?.trim().slice(0, 140) || null,
+      p_photo_file_bytes: binary.bytes,
+      p_photo_mime: binary.mimeType,
+    });
+
+    const rpcResult = data as {
+      attachment_id?: string | null;
+      storage_path?: string | null;
+    } | null;
+
+    if (error || !rpcResult?.attachment_id || !rpcResult?.storage_path) {
+      return {
+        ok: false,
+        photoUrl: null,
+        resolved: false,
+        errorMessage: error?.message || 'Gagal menyiapkan unggahan foto.',
+      };
+    }
+
+    const uploaded = await uploadAndConfirmPhoto(
+      supabase,
+      supabaseBaseUrl,
+      String(rpcResult.attachment_id),
+      String(rpcResult.storage_path),
+      binary
+    );
+
+    if (!uploaded.publicUrl) {
+      return {
+        ok: false,
+        photoUrl: null,
+        resolved: false,
+        errorMessage: 'Gagal mengunggah foto ke penyimpanan cloud.',
+      };
+    }
+
+    return {
+      ok: true,
+      photoUrl: uploaded.publicUrl,
+      resolved: uploaded.resolved,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      photoUrl: null,
+      resolved: false,
+      errorMessage: err instanceof Error ? err.message : 'Gagal mengunggah foto.',
+    };
+  }
+}
+
+/**
+ * Toggle konfirmasi publik ("Masih ada" atau "Sudah beres") melalui RPC `toggle_incident_confirmation`.
  */
 export async function toggleIncidentConfirmationRemote(
-  incidentId: string
-): Promise<{ upvoted: boolean; confirmationsCount: number } | null> {
+  incidentId: string,
+  voteType: IncidentVoteType = 'still_there'
+): Promise<{
+  upvoted: boolean;
+  resolvedVoted: boolean;
+  confirmationsCount: number;
+  resolveVotesCount: number;
+  status?: IncidentStatus;
+} | null> {
   if (incidentId.startsWith('local-')) {
     return null;
   }
@@ -453,15 +624,55 @@ export async function toggleIncidentConfirmationRemote(
     const supabase = await getSupabaseClient();
     const { data, error } = await supabase.rpc('toggle_incident_confirmation', {
       p_incident_id: incidentId,
+      p_vote_type: voteType,
     });
 
     if (error || !data) return null;
+    const d = data as {
+      upvoted?: boolean;
+      resolved_voted?: boolean;
+      confirmations_count?: number;
+      resolve_votes_count?: number;
+      status?: DbIncidentStatus;
+    };
+
     return {
-      upvoted: Boolean(data.upvoted),
-      confirmationsCount: Number(data.confirmations_count ?? 1),
+      upvoted: Boolean(d.upvoted),
+      resolvedVoted: Boolean(d.resolved_voted),
+      confirmationsCount: Number(d.confirmations_count ?? 1),
+      resolveVotesCount: Number(d.resolve_votes_count ?? 0),
+      status: d.status ? mapDbStatusToUi(d.status) : undefined,
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Pembaruan status langsung oleh Staf / Admin melalui RPC `update_incident_status`.
+ */
+export async function updateIncidentStatusRemote(
+  incidentId: string,
+  status: IncidentStatus,
+  note?: string
+): Promise<{ ok: boolean; errorMessage?: string }> {
+  try {
+    const supabase = await getSupabaseClient();
+    const { error } = await supabase.rpc('update_incident_status', {
+      p_incident_id: incidentId,
+      p_status: mapUiStatusToDb(status),
+      p_note: note?.trim() || null,
+    });
+
+    if (error) {
+      return { ok: false, errorMessage: error.message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage: err instanceof Error ? err.message : 'Gagal memperbarui status.',
+    };
   }
 }
 
@@ -484,7 +695,17 @@ export function subscribeToRealtimeIncidents(onRealtimeChange: () => void): () =
         )
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'reports' },
+          { event: '*', schema: 'public', table: 'incident_photos' },
+          () => onRealtimeChange()
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'incident_confirmations' },
+          () => onRealtimeChange()
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'status_events' },
           () => onRealtimeChange()
         )
         .subscribe();

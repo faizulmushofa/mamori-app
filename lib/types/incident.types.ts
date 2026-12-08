@@ -21,6 +21,19 @@ export type IncidentStatus =
   | 'selesai'
   | 'ditolak';
 
+export type IncidentPhotoType = 'evidence' | 'resolution';
+export type IncidentVoteType = 'still_there' | 'resolved';
+
+export interface IncidentPhotoItem {
+  id: string;
+  url: string;
+  photoType: IncidentPhotoType;
+  caption?: string;
+  uploadedBy: string;
+  uploaderName: string;
+  uploadedAt: string;
+}
+
 export interface IncidentItem {
   id: string;
   campusId?: CampusId;
@@ -33,14 +46,21 @@ export interface IncidentItem {
   locationLabel?: string;
   photoUrl?: string;
   afterPhotoUrl?: string;
+  photos?: IncidentPhotoItem[];
   reporterId?: string;
   reporterName: string;
   reporterRole?: string;
   reporterAvatarUrl?: string;
   createdAt: string;
   updatedAt: string;
-  evacuationBarrier: boolean;
   confirmationsCount: number;
+  verifyTarget?: number;
+  resolveVotesCount?: number;
+  resolveTarget?: number;
+  requireResolutionPhoto?: boolean;
+  hasResolutionPhoto?: boolean;
+  duplicateRadiusMeters?: number;
+  maxPhotosPerIncident?: number;
   commentsCount?: number;
   unresponsiveDays?: number;
   verifiedBy?: 'komunitas' | 'resmi';
@@ -76,6 +96,16 @@ export type DbIncidentStatus =
   | 'rejected'
   | 'reopened';
 
+export interface DbIncidentPhotoRow {
+  id: string;
+  storage_path: string;
+  photo_type: IncidentPhotoType;
+  caption?: string | null;
+  uploaded_by: string;
+  uploader_name?: string | null;
+  uploaded_at: string;
+}
+
 export interface DbIncidentFeedRow {
   id: string;
   title: string | null;
@@ -83,7 +113,6 @@ export interface DbIncidentFeedRow {
   category: DbIncidentCategory;
   severity: DbIncidentSeverity;
   status: DbIncidentStatus;
-  blocks_evacuation: boolean;
   location_label: string | null;
   latitude: number;
   longitude: number;
@@ -92,8 +121,17 @@ export interface DbIncidentFeedRow {
   reporter_avatar_url: string | null;
   verification_source: string | null;
   photo_storage_path: string | null;
+  resolution_photo_storage_path?: string | null;
+  photos?: DbIncidentPhotoRow[] | null;
   confirmations_count: number | null;
-  comments_count: number | null;
+  resolve_votes_count?: number | null;
+  has_resolution_photo?: boolean | null;
+  verify_target?: number | null;
+  resolve_target?: number | null;
+  require_resolution_photo?: boolean | null;
+  duplicate_radius_meters?: number | null;
+  max_photos_per_incident?: number | null;
+  comments_count?: number | null;
   created_at: string;
   updated_at: string;
 }

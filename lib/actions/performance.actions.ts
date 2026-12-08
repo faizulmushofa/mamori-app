@@ -1,4 +1,4 @@
-import type { IncidentItem } from '../types/incident.types.ts';
+import type { IncidentItem, IncidentVoteType } from '../types/incident.types.ts';
 
 /**
  * Konfigurasi windowing FlatList untuk menjaga 16-Millisecond Mandate (60 FPS)
@@ -48,10 +48,13 @@ export interface ComparableIncidentFeedCardProps {
   incident: IncidentItem;
   distanceMeters: number | null;
   hasUpvoted?: boolean;
+  hasResolvedVote?: boolean;
   isHighlighted?: boolean;
-  onUpvote: (incidentId: string) => void;
+  onUpvote: (incidentId: string, voteType?: IncidentVoteType) => void;
   onOpenMap: (incident: IncidentItem) => void;
   onPressDetails?: (incident: IncidentItem) => void;
+  onPressAuthor?: (userId: string) => void;
+  onAddPhoto?: (incident: IncidentItem, mode: 'evidence' | 'resolution') => void;
 }
 
 /**
@@ -64,11 +67,14 @@ export function areIncidentFeedCardPropsEqual(
   next: ComparableIncidentFeedCardProps
 ): boolean {
   if (Boolean(prev.hasUpvoted) !== Boolean(next.hasUpvoted)) return false;
+  if (Boolean(prev.hasResolvedVote) !== Boolean(next.hasResolvedVote)) return false;
   if (Boolean(prev.isHighlighted) !== Boolean(next.isHighlighted)) return false;
   if (prev.distanceMeters !== next.distanceMeters) return false;
   if (prev.onUpvote !== next.onUpvote) return false;
   if (prev.onOpenMap !== next.onOpenMap) return false;
   if (prev.onPressDetails !== next.onPressDetails) return false;
+  if (prev.onPressAuthor !== next.onPressAuthor) return false;
+  if (prev.onAddPhoto !== next.onAddPhoto) return false;
 
   if (prev.incident === next.incident) return true;
 
@@ -78,14 +84,19 @@ export function areIncidentFeedCardPropsEqual(
     a.id === b.id &&
     a.status === b.status &&
     a.confirmationsCount === b.confirmationsCount &&
+    (a.resolveVotesCount ?? 0) === (b.resolveVotesCount ?? 0) &&
+    (a.verifyTarget ?? 3) === (b.verifyTarget ?? 3) &&
+    (a.resolveTarget ?? 2) === (b.resolveTarget ?? 2) &&
+    Boolean(a.hasResolutionPhoto) === Boolean(b.hasResolutionPhoto) &&
+    (a.photos?.length ?? 0) === (b.photos?.length ?? 0) &&
     (a.commentsCount ?? 0) === (b.commentsCount ?? 0) &&
     a.title === b.title &&
     a.description === b.description &&
     a.photoUrl === b.photoUrl &&
+    a.afterPhotoUrl === b.afterPhotoUrl &&
     a.category === b.category &&
     a.severity === b.severity &&
     a.verifiedBy === b.verifiedBy &&
-    a.evacuationBarrier === b.evacuationBarrier &&
     a.locationLabel === b.locationLabel &&
     a.reporterName === b.reporterName &&
     a.reporterAvatarUrl === b.reporterAvatarUrl &&
