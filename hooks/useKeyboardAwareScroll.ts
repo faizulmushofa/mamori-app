@@ -49,6 +49,7 @@ export function useKeyboardAwareScroll<T extends string>(
   const fieldOffsets = useRef<Partial<Record<T, number>>>({});
   const scrollOffset = useRef<number>(0);
   const focusedKey = useRef<T | null>(null);
+  const rafIdRef = useRef<number | null>(null);
 
   const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
   const [viewportHeight, setViewportHeight] = useState<number>(0);
@@ -86,7 +87,11 @@ export function useKeyboardAwareScroll<T extends string>(
       // Tinggi sebenarnya baru diketahui di sini: sesuaikan ulang posisi field
       // yang sedang aktif. Inilah langkah yang gagal bila hanya mengandalkan onFocus.
       if (focusedKey.current) {
-        requestAnimationFrame(() => {
+        if (rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+        }
+        rafIdRef.current = requestAnimationFrame(() => {
+          rafIdRef.current = null;
           if (focusedKey.current) shiftIntoView(focusedKey.current, height);
         });
       }
@@ -98,6 +103,10 @@ export function useKeyboardAwareScroll<T extends string>(
     });
 
     return () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
       showSub.remove();
       hideSub.remove();
     };

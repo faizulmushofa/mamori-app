@@ -88,11 +88,16 @@ export function useAuth() {
 
   const signOut = useCallback(async () => {
     setIsLoading(true);
-    await supabase.auth.signOut();
-    setUser(null);
-    setSession(null);
-    setProfile(null);
-    setIsLoading(false);
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Tetap bersihkan sesi lokal perangkat meskipun jaringan terputus saat keluar
+    } finally {
+      setUser(null);
+      setSession(null);
+      setProfile(null);
+      setIsLoading(false);
+    }
   }, []);
 
   return {
