@@ -40,6 +40,7 @@ import { IncidentFeedCard } from '../../components/feed/IncidentFeedCard';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
 import { FeedSkeletonList } from '../../components/common/SkeletonLoader';
+import { MamoriLogo } from '../../components/common/MamoriLogo';
 
 const FILTER_OPTIONS: Array<{ key: 'all' | IncidentCategory; label: string }> = [
   { key: 'all', label: 'Semua Laporan' },
@@ -87,7 +88,16 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { feedMaxWidth, modalMaxWidth, isCompactHeight } = useResponsiveLayout();
+  const {
+    feedMaxWidth,
+    modalMaxWidth,
+    isCompactHeight,
+    isLandscape,
+    isWideScreen,
+    useLandscapePostCard,
+    landscapeFeedMaxWidth,
+  } = useResponsiveLayout();
+  const columnWidth = useLandscapePostCard ? landscapeFeedMaxWidth : feedMaxWidth;
   const { coords, getDistanceTo } = useLocationTracking();
   const { isAuthenticated } = useAuth();
 
@@ -307,32 +317,31 @@ export default function FeedScreen() {
   );
 
   const feedHeaderChrome = (
-    <>
+    <View style={styles.chromeSurface}>
       <View
         style={[
           styles.topBar,
           {
-            paddingTop: isCompactHeight ? 6 : Math.max(insets.top, 12) + 4,
-            paddingBottom: isCompactHeight ? 6 : 10,
-            maxWidth: feedMaxWidth,
+            paddingTop: isCompactHeight ? 6 : Math.max(insets.top, 10) + 4,
+            maxWidth: columnWidth,
             width: '100%',
             alignSelf: 'center',
           },
         ]}
       >
-        <Text style={styles.wordmark}>Mamori</Text>
+        <MamoriLogo size="md" />
 
         <View style={styles.topActions}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Cari laporan kampus"
-            hitSlop={8}
+            hitSlop={10}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
             onPress={handleToggleSearch}
           >
             <Ionicons
-              name={searchOpen ? 'close-outline' : 'search-outline'}
-              size={22}
+              name={searchOpen ? 'close' : 'search-outline'}
+              size={15}
               color={colors.textMain}
             />
           </Pressable>
@@ -340,22 +349,22 @@ export default function FeedScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Urutkan dan saring laporan"
-            hitSlop={8}
+            hitSlop={10}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
             onPress={() => setFilterSheetVisible(true)}
           >
-            <Ionicons name="options-outline" size={22} color={colors.textMain} />
+            <Ionicons name="options-outline" size={15} color={colors.textMain} />
             {hasCustomSortOrFilter && <View style={styles.activeFilterDot} />}
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Lihat pantauan prioritas di peta"
-            hitSlop={8}
+            hitSlop={10}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
             onPress={() => router.push('/(tabs)/map')}
           >
-            <Ionicons name="notifications-outline" size={22} color={colors.textMain} />
+            <Ionicons name="notifications-outline" size={15} color={colors.textMain} />
             {urgentCount > 0 && <View style={styles.alertBadgeDot} />}
           </Pressable>
         </View>
@@ -365,14 +374,14 @@ export default function FeedScreen() {
         <View
           style={[
             styles.searchBarRow,
-            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+            { maxWidth: columnWidth, width: '100%', alignSelf: 'center' },
           ]}
         >
-          <Ionicons name="search-outline" size={17} color={colors.textMuted} />
+          <Ionicons name="search-outline" size={16} color={colors.textMuted} />
           <TextInput
             autoFocus
             style={styles.searchInput}
-            placeholder="Cari gedung (mis. GKB 3), masalah, atau pelapor..."
+            placeholder="Cari gedung, masalah, atau pelapor..."
             placeholderTextColor={colors.textLight}
             value={searchText}
             onChangeText={handleSearchChange}
@@ -380,7 +389,7 @@ export default function FeedScreen() {
             autoCapitalize="none"
           />
           {isSearching ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+            <ActivityIndicator size="small" color={colors.textMain} />
           ) : searchText.length > 0 ? (
             <Pressable
               accessibilityRole="button"
@@ -388,7 +397,7 @@ export default function FeedScreen() {
               hitSlop={8}
               onPress={() => handleSearchChange('')}
             >
-              <Ionicons name="close-circle" size={17} color={colors.textLight} />
+              <Ionicons name="close-circle" size={16} color={colors.textLight} />
             </Pressable>
           ) : null}
         </View>
@@ -396,189 +405,69 @@ export default function FeedScreen() {
 
       <SyncAndOfflineBanner />
 
-      {isCompactHeight ? (
-        <View
-          style={[
-            styles.compactCatStrip,
-            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
-          ]}
-        >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.compactCatContent}
-          >
-            {FILTER_OPTIONS.map((opt) => {
-              const active = selectedCategory === opt.key;
-              const iconName =
-                opt.key === 'all'
-                  ? 'apps-outline'
-                  : (CATEGORY_METADATA[opt.key].icon as any);
-              const shortTitle =
-                opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
-              return (
-                <Pressable
-                  key={opt.key}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Filter ${shortTitle}`}
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setSelectedCategory(opt.key)}
-                  style={({ pressed }) => [
-                    styles.compactCatChip,
-                    active && styles.compactCatChipActive,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons
-                    name={iconName}
-                    size={14}
-                    color={active ? colors.verified : colors.textMain}
-                  />
-                  <Text
-                    style={[
-                      styles.compactCatText,
-                      active && styles.compactCatTextActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {shortTitle}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : (
-        <View
-          style={[
-            styles.storyStrip,
-            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
-          ]}
-        >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.storyStripContent}
-          >
-            {FILTER_OPTIONS.map((opt) => {
-              const active = selectedCategory === opt.key;
-              const iconName =
-                opt.key === 'all'
-                  ? 'apps-outline'
-                  : (CATEGORY_METADATA[opt.key].icon as any);
-              const shortTitle =
-                opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
-              return (
-                <Pressable
-                  key={opt.key}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Filter ${shortTitle}`}
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setSelectedCategory(opt.key)}
-                  style={({ pressed }) => [
-                    styles.storyItem,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View
-                    style={[styles.storyRing, active && styles.storyRingActive]}
-                  >
-                    <View
-                      style={[
-                        styles.storyInner,
-                        active && styles.storyInnerActive,
-                      ]}
-                    >
-                      <Ionicons
-                        name={iconName}
-                        size={21}
-                        color={active ? colors.verified : colors.textMain}
-                      />
-                    </View>
-                  </View>
-                  <Text
-                    style={[
-                      styles.storyLabel,
-                      active && styles.storyLabelActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {shortTitle}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
       <View
         style={[
-          styles.switcherRow,
-          { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          styles.catRail,
+          { maxWidth: columnWidth, width: '100%', alignSelf: 'center' },
         ]}
       >
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Lini masa Untuk Anda"
-          accessibilityState={{ selected: feedMode === 'for_you' }}
-          style={[
-            styles.switcherTab,
-            isCompactHeight && { paddingVertical: 8 },
-          ]}
-          onPress={() => {
-            setFeedMode('for_you');
-            if (sortOption === 'nearby') setSortOption('newest');
-          }}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.catRailContent}
         >
-          <Text
-            style={[
-              styles.switcherText,
-              feedMode === 'for_you' && styles.switcherTextActive,
-            ]}
-          >
-            Untuk Anda
-          </Text>
-          {feedMode === 'for_you' && <View style={styles.switcherIndicator} />}
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Lini masa Terdekat"
-          accessibilityState={{ selected: feedMode === 'nearby' }}
-          style={[
-            styles.switcherTab,
-            isCompactHeight && { paddingVertical: 8 },
-          ]}
-          onPress={() => {
-            setFeedMode('nearby');
-            setSortOption('nearby');
-          }}
-        >
-          <Text
-            style={[
-              styles.switcherText,
-              feedMode === 'nearby' && styles.switcherTextActive,
-            ]}
-          >
-            Terdekat
-          </Text>
-          {feedMode === 'nearby' && <View style={styles.switcherIndicator} />}
-        </Pressable>
+          {FILTER_OPTIONS.map((opt) => {
+            const active = selectedCategory === opt.key;
+            const iconName =
+              opt.key === 'all'
+                ? 'apps-outline'
+                : (CATEGORY_METADATA[opt.key].icon as any);
+            const shortTitle =
+              opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
+            return (
+              <Pressable
+                key={opt.key}
+                accessibilityRole="tab"
+                accessibilityLabel={`Topik ${shortTitle}`}
+                accessibilityState={{ selected: active }}
+                hitSlop={{ top: 6, bottom: 6, left: 0, right: 0 }}
+                onPress={() => setSelectedCategory(opt.key)}
+                style={({ pressed }) => [
+                  styles.catTab,
+                  pressed && styles.catTabPressed,
+                ]}
+              >
+                <Ionicons
+                  name={iconName}
+                  size={15}
+                  color={active ? colors.textMain : colors.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.catTabText,
+                    active && styles.catTabTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {shortTitle}
+                </Text>
+                {active && <View style={styles.catTabIndicator} />}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {hasAnyActiveFilter && (
+      {hasCustomSortOrFilter && (
         <View
           style={[
             styles.activeFilterBanner,
-            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+            { maxWidth: columnWidth, width: '100%', alignSelf: 'center' },
           ]}
         >
           <Text style={styles.activeFilterText} numberOfLines={1}>
             {[
-              selectedCategory !== 'all'
-                ? CATEGORY_METADATA[selectedCategory].label
-                : null,
               sortOption !== 'newest'
                 ? SORT_OPTIONS.find((s) => s.key === sortOption)?.label
                 : null,
@@ -591,7 +480,7 @@ export default function FeedScreen() {
               onlyEvacuation ? 'Jalur Evakuasi' : null,
             ]
               .filter(Boolean)
-              .join(' • ')}
+              .join(' · ')}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -599,15 +488,24 @@ export default function FeedScreen() {
             onPress={resetAllFilters}
             hitSlop={8}
           >
-            <Text style={styles.resetFilterText}>Reset</Text>
+            <Text style={styles.resetFilterText}>Atur ulang</Text>
           </Pressable>
         </View>
       )}
-    </>
+    </View>
   );
 
   return (
-    <View style={[styles.container, isCompactHeight && { paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.container,
+        isCompactHeight && { paddingTop: insets.top },
+        isLandscape && {
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       {!isCompactHeight && feedHeaderChrome}
 
       {isLoadingFeed && displayedIncidents.length === 0 ? (
@@ -930,6 +828,69 @@ export default function FeedScreen() {
           )}
         </View>
       </Modal>
+
+      {/* Switcher Untuk Anda / Terdekat - vertikal menempel di sisi kanan, tengah layar */}
+      <View style={styles.thumbModeDock}>
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityLabel="Lini masa Untuk Anda"
+          accessibilityState={{ selected: feedMode === 'for_you' }}
+          hitSlop={6}
+          style={[
+            styles.thumbModeBtn,
+            feedMode === 'for_you' && styles.thumbModeBtnActive,
+          ]}
+          onPress={() => {
+            setFeedMode('for_you');
+            if (sortOption === 'nearby') setSortOption('newest');
+          }}
+        >
+          <Ionicons
+            name={feedMode === 'for_you' ? 'sparkles' : 'sparkles-outline'}
+            size={15}
+            color={feedMode === 'for_you' ? colors.textInverse : colors.textMuted}
+          />
+          <Text
+            style={[
+              styles.thumbModeText,
+              feedMode === 'for_you' && styles.thumbModeTextActive,
+            ]}
+          >
+            Untuk Anda
+          </Text>
+        </Pressable>
+
+        <View style={styles.thumbModeBtnDivider} />
+
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityLabel="Lini masa Terdekat"
+          accessibilityState={{ selected: feedMode === 'nearby' }}
+          hitSlop={6}
+          style={[
+            styles.thumbModeBtn,
+            feedMode === 'nearby' && styles.thumbModeBtnActive,
+          ]}
+          onPress={() => {
+            setFeedMode('nearby');
+            setSortOption('nearby');
+          }}
+        >
+          <Ionicons
+            name={feedMode === 'nearby' ? 'navigate' : 'navigate-outline'}
+            size={15}
+            color={feedMode === 'nearby' ? colors.textInverse : colors.textMuted}
+          />
+          <Text
+            style={[
+              styles.thumbModeText,
+              feedMode === 'nearby' && styles.thumbModeTextActive,
+            ]}
+          >
+            Terdekat
+          </Text>
+        </Pressable>
+      </View>
 
       <AuthSheet
         visible={authSheetVisible}

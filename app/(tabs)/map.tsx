@@ -31,7 +31,8 @@ export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const { mapSheetMaxWidth, isLandscape, isTablet } = useResponsiveLayout();
+  const { mapSheetMaxWidth, isLandscape, isTablet, isCompactHeight } =
+    useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
   const { incidentId, focusTs } = useLocalSearchParams<{
     incidentId?: string;
@@ -171,7 +172,7 @@ export default function MapScreen() {
       await mergeDuplicateConfirmation(id);
       Alert.alert(
         'Dukungan Ditambahkan',
-        'Konfirmasi Anda digabungkan secara global di Zustand Store & disinkronkan ke lini masa.'
+        'Konfirmasi Anda berhasil digabungkan ke laporan ini dan langsung tampil di lini masa.'
       );
     },
     [mergeDuplicateConfirmation]
@@ -207,6 +208,11 @@ export default function MapScreen() {
           style={[
             styles.bottomSheetOverlay,
             {
+              left: isLandscape ? Math.max(insets.left, 12) : 12,
+              bottom:
+                (isCompactHeight ? 56 : 64) +
+                Math.max(insets.bottom, isCompactHeight ? 8 : 14) +
+                10,
               maxWidth: mapSheetMaxWidth,
               right: isLandscape || isTablet ? undefined : 12,
               width: isLandscape || isTablet ? mapSheetMaxWidth : undefined,
@@ -232,6 +238,10 @@ export default function MapScreen() {
           style={[
             styles.bottomHintPill,
             {
+              bottom:
+                (isCompactHeight ? 56 : 64) +
+                Math.max(insets.bottom, isCompactHeight ? 8 : 14) +
+                10,
               maxWidth: mapSheetMaxWidth,
               alignSelf: 'center',
             },

@@ -36,7 +36,8 @@ export default function MyReportsScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { feedMaxWidth } = useResponsiveLayout();
+  const { feedMaxWidth, isWideScreen, isLandscape, isCompactHeight } =
+    useResponsiveLayout();
   const { isAuthenticated, user, profile } = useAuth();
   const [activeTab, setActiveTab] = useState<'submitted' | 'drafts'>('submitted');
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
@@ -94,52 +95,79 @@ export default function MyReportsScreen() {
   const isSyncing = syncBanner.status === 'syncing';
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
-        <Text style={styles.headerTitle}>Aktivitas Laporan</Text>
-      </View>
-
-      <SyncAndOfflineBanner />
-
-      <View style={[styles.switcherRow, { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' }]}>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Laporan terkirim"
-          accessibilityState={{ selected: activeTab === 'submitted' }}
-          style={styles.switcherTab}
-          onPress={() => setActiveTab('submitted')}
+    <View
+      style={[
+        styles.container,
+        isLandscape && { paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
+    >
+      <View style={styles.headerSurface}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: isCompactHeight ? Math.max(insets.top, 6) + 2 : Math.max(insets.top, 12) + 4,
+              paddingBottom: isCompactHeight ? 6 : 10,
+            },
+          ]}
         >
           <Text
             style={[
-              styles.switcherText,
-              activeTab === 'submitted' && styles.switcherTextActive,
+              styles.headerTitle,
+              { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
             ]}
           >
-            Terkirim ({mySubmittedReports.length})
+            Aktivitas
           </Text>
-          {activeTab === 'submitted' && <View style={styles.switcherIndicator} />}
-        </Pressable>
+        </View>
 
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Draf tersimpan"
-          accessibilityState={{ selected: activeTab === 'drafts' }}
-          style={styles.switcherTab}
-          onPress={() => {
-            setActiveTab('drafts');
-            reloadDrafts();
-          }}
+        <SyncAndOfflineBanner />
+
+        <View
+          style={[
+            styles.switcherRow,
+            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          ]}
         >
-          <Text
-            style={[
-              styles.switcherText,
-              activeTab === 'drafts' && styles.switcherTextActive,
-            ]}
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="Laporan terkirim"
+            accessibilityState={{ selected: activeTab === 'submitted' }}
+            style={styles.switcherTab}
+            onPress={() => setActiveTab('submitted')}
           >
-            Draf Offline ({drafts.length})
-          </Text>
-          {activeTab === 'drafts' && <View style={styles.switcherIndicator} />}
-        </Pressable>
+            <Text
+              style={[
+                styles.switcherText,
+                activeTab === 'submitted' && styles.switcherTextActive,
+              ]}
+            >
+              Terkirim ({mySubmittedReports.length})
+            </Text>
+            {activeTab === 'submitted' && <View style={styles.switcherIndicator} />}
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="Draf tersimpan"
+            accessibilityState={{ selected: activeTab === 'drafts' }}
+            style={styles.switcherTab}
+            onPress={() => {
+              setActiveTab('drafts');
+              reloadDrafts();
+            }}
+          >
+            <Text
+              style={[
+                styles.switcherText,
+                activeTab === 'drafts' && styles.switcherTextActive,
+              ]}
+            >
+              Draf ({drafts.length})
+            </Text>
+            {activeTab === 'drafts' && <View style={styles.switcherIndicator} />}
+          </Pressable>
+        </View>
       </View>
 
       {activeTab === 'submitted' ? (
@@ -164,6 +192,7 @@ export default function MyReportsScreen() {
           <FlatList
             data={mySubmittedReports}
             keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             renderItem={({ item }) => {
               const statusMeta = STATUS_METADATA[item.status];
@@ -270,6 +299,7 @@ export default function MyReportsScreen() {
         <FlatList
           data={drafts}
           keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             isLoadingDrafts ? (

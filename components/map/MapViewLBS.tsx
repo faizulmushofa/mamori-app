@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import MapView, { Marker, Circle, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/map-view.style';
@@ -54,9 +55,11 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   onRefreshGPS,
   topInset = 16,
 }) => {
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { mapControlsRaisedBottom } = useResponsiveLayout();
+  const { mapControlsRaisedBottom, isCompactHeight, isLandscape } =
+    useResponsiveLayout();
   const mapRef = useRef<MapView | null>(null);
   const [mapType, setMapType] = useState<'standard' | 'hybrid'>('standard');
   // Izinkan Google Maps / Apple Maps merender ulang bitmap marker saat mount, tema berubah, atau pin dipilih sebelum membekukan tracksViewChanges.
@@ -235,8 +238,23 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
         })}
       </MapView>
 
-      <View style={[styles.topOverlayWrap, { top: topInset + 6 }]}>
-        <View style={styles.topFloatingBar}>
+      <View
+        style={[
+          styles.topOverlayWrap,
+          {
+            top: isCompactHeight ? Math.max(insets.top, 6) : topInset + 6,
+            left: isLandscape ? insets.left : 0,
+            right: isLandscape ? insets.right : 0,
+            gap: isCompactHeight ? 6 : 8,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.topFloatingBar,
+            isCompactHeight && { height: 40, borderRadius: 12 },
+          ]}
+        >
           <View style={styles.statusLeft}>
             <View
               style={[
@@ -313,9 +331,20 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
       <View
         style={[
           styles.rightControls,
+          { right: isLandscape ? Math.max(insets.right, 12) : 12 },
           selectedIncident
-            ? { bottom: mapControlsRaisedBottom }
-            : styles.rightControlsLow,
+            ? {
+                bottom:
+                  isLandscape
+                    ? 50 + Math.max(insets.bottom, 8) + 12
+                    : mapControlsRaisedBottom + 56,
+              }
+            : {
+                bottom:
+                  (isCompactHeight ? 56 : 64) +
+                  Math.max(insets.bottom, isCompactHeight ? 8 : 14) +
+                  60,
+              },
         ]}
       >
         <Pressable

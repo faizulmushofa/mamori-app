@@ -10,8 +10,8 @@ export const createStyles = (colors: ThemeColors) =>
     },
     feedCard: {
       width: '100%',
-      backgroundColor: colors.surface,
-      borderBottomWidth: 1,
+      backgroundColor: colors.background,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
       paddingBottom: 16,
     },
@@ -43,7 +43,7 @@ export const createStyles = (colors: ThemeColors) =>
     actionsLeft: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: 14,
     },
     captionGroup: {
       paddingHorizontal: spacing.lg,
@@ -53,9 +53,9 @@ export const createStyles = (colors: ThemeColors) =>
       width: '100%',
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.lg,
-      borderBottomWidth: 1,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.background,
       gap: 12,
     },
     reportTop: {
@@ -72,7 +72,22 @@ export const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
     },
     skeletonBlock: {
-      backgroundColor: colors.surfaceMuted,
+      backgroundColor: colors.surfaceSubtle,
       borderRadius: radii.sm,
+    },
+    landscapeCard: {
+      width: '100%',
+      backgroundColor: colors.background,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.hairline,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 12,
+      flexDirection: 'row',
+      gap: 14,
+      alignItems: 'center',
+    },
+    landscapeBody: {
+      flex: 1,
+      gap: 10,
     },
   });

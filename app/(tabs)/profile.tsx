@@ -31,7 +31,8 @@ import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBann
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { colors, themePreference, setThemePreference } = useTheme();
-  const { feedMaxWidth } = useResponsiveLayout();
+  const { feedMaxWidth, isWideScreen, isLandscape, isCompactHeight } =
+    useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
   const { profile, isAuthenticated, signOut } = useAuth();
 
@@ -116,9 +117,20 @@ export default function ProfileScreen() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}
+      style={[
+        styles.container,
+        isLandscape && { paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
     >
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: isCompactHeight ? Math.max(insets.top, 6) + 2 : Math.max(insets.top, 12) + 4,
+            paddingBottom: isCompactHeight ? 8 : 12,
+          },
+        ]}
+      >
         <Text
           style={[
             styles.headerTitle,
@@ -134,7 +146,11 @@ export default function ProfileScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          {
+            maxWidth: feedMaxWidth,
+            width: '100%',
+            alignSelf: 'center',
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -247,7 +263,7 @@ export default function ProfileScreen() {
         )}
 
         <View style={styles.listSection}>
-          <Text style={styles.sectionEyebrow}>TAMPILAN & TEMA</Text>
+          <Text style={styles.sectionEyebrow}>Tampilan</Text>
           <View style={styles.themeSegmentWrap}>
             {(
               [
@@ -276,7 +292,7 @@ export default function ProfileScreen() {
                   <Ionicons
                     name={opt.icon}
                     size={15}
-                    color={active ? colors.textInverse : colors.textBody}
+                    color={active ? colors.textMain : colors.textMuted}
                   />
                   <Text
                     style={[
@@ -293,120 +309,140 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.listSection}>
-          <Text style={styles.sectionEyebrow}>JARINGAN & SINKRONISASI</Text>
+          <Text style={styles.sectionEyebrow}>Koneksi</Text>
 
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons
-                name={simulateOffline ? 'cloud-offline-outline' : 'wifi-outline'}
-                size={20}
-                color={colors.textMain}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.listRowTitle}>
-                  Simulasi Sinyal Terputus (Offline)
-                </Text>
-                <Text style={styles.listRowSub}>
-                  Saat dimatikan kembali ke Online, draf offline akan otomatis
-                  diunggah di background dengan banner progres
-                </Text>
+          <View style={styles.cardGroup}>
+            <View style={[styles.listRow, styles.listRowLast]}>
+              <View style={styles.listRowLeft}>
+                <View style={styles.rowIconBox}>
+                  <Ionicons
+                    name={simulateOffline ? 'cloud-offline-outline' : 'wifi-outline'}
+                    size={18}
+                    color={colors.textMain}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.listRowTitle}>
+                    Uji Mode Tanpa Sinyal
+                  </Text>
+                  <Text style={styles.listRowSub}>
+                    Simpan laporan sementara di perangkat lalu kirim otomatis
+                    saat koneksi kembali pulih
+                  </Text>
+                </View>
               </View>
+              <Switch
+                accessibilityLabel="Uji mode tanpa sinyal"
+                accessibilityRole="switch"
+                value={simulateOffline}
+                onValueChange={() =>
+                  toggleSimulateOffline({
+                    canAutoSync: isAuthenticated,
+                    reporterName: profile?.name,
+                  })
+                }
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.textInverse}
+              />
             </View>
-            <Switch
-              accessibilityLabel="Simulasi sinyal terputus offline"
-              accessibilityRole="switch"
-              value={simulateOffline}
-              onValueChange={() =>
-                toggleSimulateOffline({
-                  canAutoSync: isAuthenticated,
-                  reporterName: profile?.name,
-                })
-              }
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={colors.textOnAccent}
-            />
           </View>
         </View>
 
         <View style={styles.listSection}>
-          <Text style={styles.sectionEyebrow}>IZIN PERANGKAT</Text>
+          <Text style={styles.sectionEyebrow}>Perangkat</Text>
 
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons name="location-outline" size={20} color={colors.textMain} />
-              <View>
-                <Text style={styles.listRowTitle}>Lokasi Presisi (LBS)</Text>
-                <Text style={styles.listRowSub}>
-                  Poligon denah UMM Kampus 3 & radius duplikat 10m
-                </Text>
+          <View style={styles.cardGroup}>
+            <View style={styles.listRow}>
+              <View style={styles.listRowLeft}>
+                <View style={styles.rowIconBox}>
+                  <Ionicons name="location-outline" size={18} color={colors.textMain} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.listRowTitle}>Akses Lokasi Kampus</Text>
+                  <Text style={styles.listRowSub}>
+                    Menandai gedung UMM dan memeriksa laporan serupa di sekitar
+                  </Text>
+                </View>
               </View>
+              <Text
+                style={[
+                  styles.permStatusText,
+                  { color: locationPermGranted ? colors.success : colors.textMuted },
+                ]}
+              >
+                {locationPermGranted ? 'Aktif' : 'Nonaktif'}
+              </Text>
             </View>
-            <Text
-              style={[
-                styles.permStatusText,
-                { color: locationPermGranted ? colors.success : colors.textMuted },
-              ]}
-            >
-              {locationPermGranted ? 'Aktif' : 'Nonaktif'}
-            </Text>
-          </View>
 
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons name="camera-outline" size={20} color={colors.textMain} />
-              <View>
-                <Text style={styles.listRowTitle}>Kamera Bukti Langsung</Text>
-                <Text style={styles.listRowSub}>
-                  Dokumentasi lapangan anti-manipulasi galeri
-                </Text>
+            <View style={styles.listRow}>
+              <View style={styles.listRowLeft}>
+                <View style={styles.rowIconBox}>
+                  <Ionicons name="camera-outline" size={18} color={colors.textMain} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.listRowTitle}>Akses Kamera</Text>
+                  <Text style={styles.listRowSub}>
+                    Mengambil foto kondisi langsung di lokasi kejadian
+                  </Text>
+                </View>
               </View>
+              <Text
+                style={[
+                  styles.permStatusText,
+                  { color: cameraPermGranted ? colors.success : colors.textMuted },
+                ]}
+              >
+                {cameraPermGranted ? 'Aktif' : 'Nonaktif'}
+              </Text>
             </View>
-            <Text
-              style={[
-                styles.permStatusText,
-                { color: cameraPermGranted ? colors.success : colors.textMuted },
-              ]}
-            >
-              {cameraPermGranted ? 'Aktif' : 'Nonaktif'}
-            </Text>
-          </View>
 
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={20}
-                color={colors.textMain}
-              />
-              <View>
-                <Text style={styles.listRowTitle}>Penyimpanan Terenkripsi</Text>
-                <Text style={styles.listRowSub}>
-                  Sesi diamankan via hardware SecureStore
-                </Text>
+            <View style={[styles.listRow, styles.listRowLast]}>
+              <View style={styles.listRowLeft}>
+                <View style={styles.rowIconBox}>
+                  <Ionicons
+                    name="shield-checkmark-outline"
+                    size={18}
+                    color={colors.textMain}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.listRowTitle}>Keamanan Akun</Text>
+                  <Text style={styles.listRowSub}>
+                    Sesi masuk tersimpan terenkripsi di perangkat ini
+                  </Text>
+                </View>
               </View>
+              <Text style={[styles.permStatusText, { color: colors.verified }]}>
+                Aman
+              </Text>
             </View>
-            <Text style={[styles.permStatusText, { color: colors.verified }]}>
-              Terlindungi
-            </Text>
           </View>
         </View>
 
         {isAuthenticated && (
           <View style={styles.listSection}>
-            <Text style={styles.sectionEyebrow}>SESI AKUN</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Keluar dari akun MAMORI"
-              style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}
-              onPress={handleSignOut}
-            >
-              <View style={styles.listRowLeft}>
-                <Ionicons name="log-out-outline" size={20} color={colors.danger} />
-                <Text style={[styles.listRowTitle, { color: colors.danger }]}>
-                  Keluar dari Akun
-                </Text>
-              </View>
-            </Pressable>
+            <Text style={styles.sectionEyebrow}>Akun</Text>
+            <View style={styles.cardGroup}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Keluar dari akun MAMORI"
+                style={({ pressed }) => [
+                  styles.listRow,
+                  styles.listRowLast,
+                  pressed && styles.pressed,
+                ]}
+                onPress={handleSignOut}
+              >
+                <View style={styles.listRowLeft}>
+                  <View style={styles.rowIconBox}>
+                    <Ionicons name="log-out-outline" size={19} color={colors.danger} />
+                  </View>
+                  <Text style={[styles.listRowTitle, { color: colors.danger }]}>
+                    Keluar dari Akun
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
           </View>
         )}
       </ScrollView>

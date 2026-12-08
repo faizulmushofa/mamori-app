@@ -79,7 +79,58 @@ export const FeedSkeletonList: React.FC<{ count?: number }> = ({
   count = 2,
 }) => {
   const styles = useThemedStyles(createStyles);
-  const { feedMaxWidth, heroMediaMaxHeight } = useResponsiveLayout();
+  const {
+    feedMaxWidth,
+    heroMediaMaxHeight,
+    useLandscapePostCard,
+    landscapeFeedMaxWidth,
+    landscapeMediaWidth,
+  } = useResponsiveLayout();
+
+  if (useLandscapePostCard) {
+    return (
+      <View
+        accessible
+        accessibilityLabel="Memuat daftar laporan kampus"
+        style={styles.feedListWrap}
+      >
+        {Array.from({ length: count }).map((_, idx) => (
+          <Animated.View
+            key={idx}
+            entering={FadeIn.delay(idx * 70).duration(220)}
+            style={[styles.landscapeCard, { maxWidth: landscapeFeedMaxWidth }]}
+          >
+            <SkeletonPulseBox
+              width={landscapeMediaWidth}
+              height={Math.round((landscapeMediaWidth * 3) / 4)}
+              borderRadius={12}
+              delayMs={idx * 80}
+            />
+            <View style={styles.landscapeBody}>
+              <View style={styles.headerLeft}>
+                <SkeletonPulseBox
+                  width={32}
+                  height={32}
+                  borderRadius={16}
+                  delayMs={idx * 80}
+                />
+                <View style={styles.headerTextGroup}>
+                  <SkeletonPulseBox width={120} height={12} delayMs={idx * 80} />
+                  <SkeletonPulseBox width={160} height={10} delayMs={idx * 80} />
+                </View>
+              </View>
+              <SkeletonPulseBox width="88%" height={15} delayMs={idx * 80 + 40} />
+              <SkeletonPulseBox width="72%" height={12} delayMs={idx * 80 + 60} />
+              <View style={styles.actionsRow}>
+                <SkeletonPulseBox width={88} height={28} borderRadius={14} delayMs={idx * 80 + 80} />
+                <SkeletonPulseBox width={70} height={18} borderRadius={8} delayMs={idx * 80 + 80} />
+              </View>
+            </View>
+          </Animated.View>
+        ))}
+      </View>
+    );
+  }
 
   return (
     <View

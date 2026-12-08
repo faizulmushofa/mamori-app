@@ -9,10 +9,19 @@ import { createStyles } from '../../styles/tabs.style';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const { isCompactHeight, feedMaxWidth, width } = useResponsiveLayout();
-  const bottomPadding = Math.max(insets.bottom, isCompactHeight ? 4 : 8);
-  const horizontalPad =
-    width > feedMaxWidth ? Math.round((width - feedMaxWidth) / 2) : 0;
+  const { isCompactHeight, isLandscape, width } = useResponsiveLayout();
+  const floatingBottom = Math.max(insets.bottom, isCompactHeight ? 8 : 14);
+  const barHeight = isCompactHeight ? 56 : 64;
+  const dockMaxWidth = 440;
+  const minEdgeMargin = Math.max(
+    isLandscape ? Math.max(insets.left, insets.right) : 0,
+    16
+  );
+  const horizontalMargin =
+    width > dockMaxWidth + minEdgeMargin * 2
+      ? Math.round((width - dockMaxWidth) / 2)
+      : minEdgeMargin;
+
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
@@ -21,15 +30,20 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.textMain,
         tabBarInactiveTintColor: colors.textLight,
+        tabBarItemStyle: styles.tabItem,
         tabBarStyle: [
           styles.tabBar,
           {
-            height: (isCompactHeight ? 42 : 52) + bottomPadding,
-            paddingTop: isCompactHeight ? 3 : 6,
-            paddingBottom: bottomPadding,
-            paddingHorizontal: horizontalPad,
+            left: horizontalMargin,
+            right: horizontalMargin,
+            bottom: floatingBottom,
+            height: barHeight,
+            borderRadius: isCompactHeight ? 22 : 26,
+            paddingTop: 0,
+            paddingBottom: 0,
+            paddingHorizontal: 6,
           },
         ],
       }}
@@ -41,7 +55,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'home' : 'home-outline'}
-              size={24}
+              size={30}
               color={color as string}
             />
           ),
@@ -54,8 +68,8 @@ export default function TabLayout() {
           title: 'Peta',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'map' : 'map-outline'}
-              size={23}
+              name={focused ? 'compass' : 'compass-outline'}
+              size={32}
               color={color as string}
             />
           ),
@@ -66,6 +80,7 @@ export default function TabLayout() {
         name="report"
         options={{
           title: 'Lapor',
+          tabBarStyle: { display: 'none' },
           tabBarButton: (props) => (
             <Pressable
               accessibilityRole="button"
@@ -79,12 +94,12 @@ export default function TabLayout() {
               <View
                 style={[
                   styles.createButtonBox,
-                  isCompactHeight && { width: 38, height: 28 },
+                  isCompactHeight && { width: 42, height: 33, borderRadius: 12 },
                 ]}
               >
                 <Ionicons
                   name="add"
-                  size={isCompactHeight ? 21 : 24}
+                  size={isCompactHeight ? 27 : 29}
                   color={colors.textInverse}
                 />
               </View>
@@ -99,8 +114,8 @@ export default function TabLayout() {
           title: 'Laporan Saya',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'layers' : 'layers-outline'}
-              size={24}
+              name={focused ? 'albums' : 'albums-outline'}
+              size={30}
               color={color as string}
             />
           ),
@@ -114,7 +129,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'person' : 'person-outline'}
-              size={23}
+              size={30}
               color={color as string}
             />
           ),

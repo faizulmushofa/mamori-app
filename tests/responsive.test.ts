@@ -40,6 +40,9 @@ describe('Kalkulasi tata letak responsif (useResponsiveLayout)', () => {
     assert.equal(metrics.isTablet, true);
     assert.equal(metrics.isCompactHeight, true);
     assert.equal(metrics.isWideScreen, true);
+    assert.equal(metrics.useLandscapePostCard, true);
+    assert.equal(metrics.landscapeFeedMaxWidth, 760);
+    assert.equal(metrics.landscapeMediaWidth, Math.round(390 * 0.6));
     // Feed tetap 1 kolom terpusat ala Instagram (maxWidth 560)
     assert.equal(metrics.feedCardWidth, FEED_INSTAGRAM_MAX_WIDTH);
     assert.equal(metrics.authMaxWidth, 460);
@@ -55,6 +58,7 @@ describe('Kalkulasi tata letak responsif (useResponsiveLayout)', () => {
     assert.equal(metrics.isLandscape, true);
     assert.equal(metrics.isTablet, true);
     assert.equal(metrics.isCompactHeight, false);
+    assert.equal(metrics.useLandscapePostCard, false);
     assert.equal(metrics.isWideScreen, true);
     assert.equal(metrics.feedCardWidth, 560);
     assert.equal(metrics.mapSheetMaxWidth, 410);

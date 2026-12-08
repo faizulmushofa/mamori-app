@@ -1,5 +1,6 @@
 import React, { memo, useState } from 'react';
-import { View, Text, Pressable, Image } from 'react-native';
+import { View, Text, Pressable, Image, StyleSheet, Share } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useAnimatedStyle,
@@ -31,7 +32,7 @@ interface IncidentFeedCardProps {
 function formatRelativeTime(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime();
   const minutes = Math.max(1, Math.floor(diffMs / 60000));
-  if (minutes < 60) return `${minutes} menit lalu`;
+  if (minutes < 60) return `${minutes} mnt lalu`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} jam lalu`;
   const days = Math.floor(hours / 24);
@@ -43,7 +44,7 @@ function formatRelativeTime(isoString: string): string {
 }
 
 /**
- * Kartu Postingan Laporan Bergaya Instagram (Header -> Media 4:3 -> Aksi -> Caption -> Waktu)
+ * Postingan Feed Native Minimalis (Full-Bleed ala Instagram / Threads)
  */
 export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFeedCard({
   incident,
@@ -56,7 +57,14 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
 }) {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { feedMaxWidth, heroMediaMaxHeight, isLandscape } = useResponsiveLayout();
+  const {
+    feedMaxWidth,
+    heroMediaMaxHeight,
+    isWideScreen,
+    useLandscapePostCard,
+    landscapeFeedMaxWidth,
+    landscapeMediaWidth,
+  } = useResponsiveLayout();
   const upvoteScale = useSharedValue(1);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -68,7 +76,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
 
   const handleUpvotePress = () => {
     upvoteScale.value = withSequence(
-      withSpring(1.16, { damping: 10, stiffness: 320 }),
+      withSpring(1.18, { damping: 10, stiffness: 340 }),
       withSpring(1, { damping: 14, stiffness: 260 })
     );
     onUpvote(incident.id);
@@ -89,48 +97,231 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
   const placeName = incident.locationLabel || 'Area Kampus';
   const subtitleLocation =
     distanceMeters != null
-      ? `${placeName} • ${formatDistance(distanceMeters)}`
+      ? `${placeName} · ${formatDistance(distanceMeters)}`
       : placeName;
 
   const isUrgentActive =
     incident.evacuationBarrier && incident.status !== 'selesai';
+
+  const handleShareIncident = async () => {
+    const mapsUrl = `https://maps.google.com/?q=${incident.coordinates.latitude},${incident.coordinates.longitude}`;
+    const shareMessage = `${incident.title}\n📍 ${placeName} · ${statusMeta.label}\n\n${incident.description}\n\nTitik lokasi: ${mapsUrl}`;
+    try {
+      await Share.share({
+        title: incident.title,
+        message: shareMessage,
+      });
+    } catch {
+      // dibatalkan pengguna
+    }
+  };
+
+  const actionRowNode = (
+    <>
+      <View style={styles.actionLeftGroup}>
+        <Animated.View style={upvoteAnimatedStyle}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Konfirmasi masalah masih ada di lokasi"
+            accessibilityState={{ selected: hasUpvoted }}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.iconActionBtn,
+              pressed && styles.pressedState,
+            ]}
+            onPress={handleUpvotePress}
+          >
+            <Ionicons
+              name={hasUpvoted ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
+              size={23}
+              color={hasUpvoted ? colors.danger : colors.textMain}
+            />
+            <Text
+              style={[
+                styles.iconActionLabel,
+                hasUpvoted && styles.iconActionLabelActive,
+              ]}
+            >
+              {incident.confirmationsCount}
+            </Text>
+          </Pressable>
+        </Animated.View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Lihat detail dan tindak lanjut"
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.iconActionBtn,
+            pressed && styles.pressedState,
+          ]}
+          onPress={() => onPressDetails?.(incident)}
+        >
+          <Ionicons
+            name="chatbubble-outline"
+            size={21}
+            color={colors.textMain}
+          />
+          {(incident.commentsCount ?? 0) > 0 && (
+            <Text style={styles.iconActionLabel}>{incident.commentsCount}</Text>
+          )}
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Bagikan laporan ini"
+          hitSlop={10}
+          style={({ pressed }) => [
+            styles.iconActionBtn,
+            pressed && styles.pressedState,
+          ]}
+          onPress={handleShareIncident}
+        >
+          <Ionicons
+            name="share-social-outline"
+            size={21}
+            color={colors.textMain}
+          />
+        </Pressable>
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Buka titik lokasi di peta"
+        hitSlop={10}
+        style={({ pressed }) => [
+          styles.mapActionBtn,
+          pressed && styles.pressedState,
+        ]}
+        onPress={() => onOpenMap(incident)}
+      >
+        <Ionicons name="location-outline" size={19} color={colors.textMain} />
+        <Text style={styles.mapActionText}>Peta</Text>
+      </Pressable>
+    </>
+  );
+
+  if (useLandscapePostCard) {
+    return (
+      <View
+        style={[
+          styles.landscapeCard,
+          { maxWidth: landscapeFeedMaxWidth },
+          isHighlighted && { backgroundColor: colors.surfaceSubtle },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Lihat detail foto laporan ${incident.title}`}
+          onPress={() => onPressDetails?.(incident)}
+          style={[styles.landscapeMediaBox, { width: landscapeMediaWidth }]}
+        >
+          {incident.photoUrl && !photoFailed ? (
+            <Image
+              source={{ uri: incident.photoUrl }}
+              style={styles.mediaImage}
+              resizeMode="cover"
+              onError={() => setPhotoFailed(true)}
+            />
+          ) : (
+            <View style={styles.mediaFallback}>
+              <Ionicons name="image-outline" size={24} color={colors.textLight} />
+              <Text style={styles.mediaFallbackText}>Foto lapangan</Text>
+            </View>
+          )}
+        </Pressable>
+
+        <View style={styles.landscapeRightCol}>
+          <View style={styles.landscapeAuthorRow}>
+            <View style={styles.landscapeAuthorLeft}>
+              <View style={styles.avatarWrap}>
+                {incident.reporterAvatarUrl && !avatarFailed ? (
+                  <Image
+                    source={{ uri: incident.reporterAvatarUrl }}
+                    style={styles.avatarImage}
+                    onError={() => setAvatarFailed(true)}
+                  />
+                ) : (
+                  <Text style={styles.avatarInitials}>{reporterInitials}</Text>
+                )}
+              </View>
+
+              <View style={styles.authorMeta}>
+                <View style={styles.authorNameRow}>
+                  <Text style={styles.authorName} numberOfLines={1}>
+                    {incident.reporterName}
+                  </Text>
+                  {incident.verifiedBy === 'resmi' && (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={13}
+                      color={colors.verified}
+                    />
+                  )}
+                </View>
+                <Text style={styles.locationSubtext} numberOfLines={1}>
+                  {subtitleLocation} · {relativeTime}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.statusInline}>
+              <View
+                style={[styles.statusDot, { backgroundColor: statusPalette.color }]}
+              />
+              <Text style={styles.statusText}>{statusMeta.label}</Text>
+            </View>
+          </View>
+
+          <Pressable
+            onPress={() => onPressDetails?.(incident)}
+            style={styles.landscapeBodyBlock}
+          >
+            <View style={styles.metaTagRow}>
+              <Text style={styles.categoryInlineText}>{categoryMeta.label}</Text>
+              {isUrgentActive && (
+                <Text style={styles.urgentInlineText}>· Jalur evakuasi</Text>
+              )}
+            </View>
+            <Text style={styles.postTitle} numberOfLines={1}>
+              {incident.title}
+            </Text>
+            <Text style={styles.captionLine} numberOfLines={2}>
+              {incident.description}
+            </Text>
+          </Pressable>
+
+          <View style={styles.landscapeActionsRow}>{actionRowNode}</View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View
       style={[
         styles.postContainer,
         { maxWidth: feedMaxWidth },
-        isHighlighted && {
-          backgroundColor: colors.verifiedLight,
-          borderLeftWidth: 3,
-          borderLeftColor: colors.verified,
+        isWideScreen && {
+          borderLeftWidth: StyleSheet.hairlineWidth,
+          borderRightWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
         },
+        isHighlighted && { backgroundColor: colors.surfaceSubtle },
       ]}
     >
-      {/* 1. Header Penulis ala Instagram */}
       <View style={styles.authorHeader}>
         <View style={styles.authorLeft}>
-          <View
-            style={[
-              styles.avatarRing,
-              isUrgentActive
-                ? styles.avatarRingUrgent
-                : incident.verifiedBy === 'resmi'
-                ? styles.avatarRingVerified
-                : null,
-            ]}
-          >
-            <View style={styles.avatarWrap}>
-              {incident.reporterAvatarUrl && !avatarFailed ? (
-                <Image
-                  source={{ uri: incident.reporterAvatarUrl }}
-                  style={styles.avatarImage}
-                  onError={() => setAvatarFailed(true)}
-                />
-              ) : (
-                <Text style={styles.avatarInitials}>{reporterInitials}</Text>
-              )}
-            </View>
+          <View style={styles.avatarWrap}>
+            {incident.reporterAvatarUrl && !avatarFailed ? (
+              <Image
+                source={{ uri: incident.reporterAvatarUrl }}
+                style={styles.avatarImage}
+                onError={() => setAvatarFailed(true)}
+              />
+            ) : (
+              <Text style={styles.avatarInitials}>{reporterInitials}</Text>
+            )}
           </View>
 
           <View style={styles.authorMeta}>
@@ -141,7 +332,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
               {incident.verifiedBy === 'resmi' && (
                 <Ionicons
                   name="checkmark-circle"
-                  size={14}
+                  size={13.5}
                   color={colors.verified}
                 />
               )}
@@ -153,29 +344,19 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
           </View>
         </View>
 
-        <View
-          style={[
-            styles.statusPill,
-            { backgroundColor: statusPalette.bgColor },
-          ]}
-        >
-          <Text style={[styles.statusPillText, { color: statusPalette.color }]}>
-            {statusMeta.label}
-          </Text>
+        <View style={styles.statusInline}>
+          <View
+            style={[styles.statusDot, { backgroundColor: statusPalette.color }]}
+          />
+          <Text style={styles.statusText}>{statusMeta.label}</Text>
         </View>
       </View>
 
-      {/* 2. Foto Bukti Full-Bleed 4:3 ala Instagram */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Lihat detail foto laporan ${incident.title}`}
         onPress={() => onPressDetails?.(incident)}
-        style={[
-          styles.mediaFrame,
-          isLandscape
-            ? { height: heroMediaMaxHeight, aspectRatio: undefined }
-            : { maxHeight: heroMediaMaxHeight },
-        ]}
+        style={[styles.mediaFrame, { maxHeight: heroMediaMaxHeight }]}
       >
         {incident.photoUrl && !photoFailed ? (
           <Image
@@ -186,126 +367,35 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
           />
         ) : (
           <View style={styles.mediaFallback}>
-            <Ionicons name="camera-outline" size={28} color={colors.textLight} />
-            <Text style={styles.mediaFallbackText}>
-              Dokumentasi Lapangan Terlampir
-            </Text>
+            <Ionicons name="image-outline" size={26} color={colors.textLight} />
+            <Text style={styles.mediaFallbackText}>Foto lapangan</Text>
           </View>
         )}
 
-        <View style={styles.categoryGlassPill}>
-          <Ionicons
-            name={categoryMeta.icon as any}
-            size={12}
-            color={colors.textOnAccent}
-          />
-          <Text style={styles.categoryGlassText}>{categoryMeta.label}</Text>
-        </View>
-
-        {incident.evacuationBarrier && (
-          <View style={styles.evacPill}>
-            <Text style={styles.evacPillText}>Jalur Evakuasi</Text>
-          </View>
-        )}
-
-        <View style={styles.gpsGlassPill}>
-          <Ionicons name="location-outline" size={12} color={colors.textOnAccent} />
-          <Text style={styles.gpsGlassText}>
-            GPS • {incident.coordinates.latitude.toFixed(4)},{' '}
+        <LinearGradient
+          pointerEvents="none"
+          colors={['transparent', 'rgba(0, 0, 0, 0.48)']}
+          style={styles.mediaBottomScrim}
+        >
+          <Text style={styles.scrimText}>{categoryMeta.label}</Text>
+          <Text style={styles.scrimText}>
+            {incident.coordinates.latitude.toFixed(4)},{' '}
             {incident.coordinates.longitude.toFixed(4)}
           </Text>
-        </View>
+        </LinearGradient>
       </Pressable>
 
-      {/* 3. Baris Ikon Aksi ala Instagram */}
-      <View style={styles.actionBar}>
-        <View style={styles.actionLeftGroup}>
-          <Animated.View style={upvoteAnimatedStyle}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Konfirmasi masalah masih ada di lokasi"
-              accessibilityState={{ selected: hasUpvoted }}
-              style={({ pressed }) => [
-                styles.upvoteCapsule,
-                hasUpvoted && styles.upvoteCapsuleActive,
-                pressed && styles.pressedState,
-              ]}
-              onPress={handleUpvotePress}
-            >
-              <Ionicons
-                name={hasUpvoted ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
-                size={16}
-                color={hasUpvoted ? colors.textInverse : colors.textMain}
-              />
-              <Text
-                style={[
-                  styles.upvoteLabel,
-                  hasUpvoted && styles.upvoteLabelActive,
-                ]}
-              >
-                Masih ada
-              </Text>
-            </Pressable>
-          </Animated.View>
+      <View style={styles.actionBar}>{actionRowNode}</View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Lihat detail dan tindak lanjut"
-            style={({ pressed }) => [
-              styles.iconActionBtn,
-              pressed && styles.pressedState,
-            ]}
-            onPress={() => onPressDetails?.(incident)}
-          >
-            <Ionicons
-              name="chatbubble-outline"
-              size={20}
-              color={colors.textMain}
-            />
-            <Text style={styles.iconActionCount}>
-              {incident.commentsCount ?? 0}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Lihat titik insiden di peta"
-            style={({ pressed }) => [
-              styles.iconActionBtn,
-              pressed && styles.pressedState,
-            ]}
-            onPress={() => onOpenMap(incident)}
-          >
-            <Ionicons
-              name="paper-plane-outline"
-              size={20}
-              color={colors.textMain}
-            />
-          </Pressable>
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Buka peta lokasi"
-          style={({ pressed }) => [
-            styles.mapLinkBtn,
-            pressed && styles.pressedState,
-          ]}
-          onPress={() => onOpenMap(incident)}
-        >
-          <Ionicons name="navigate-outline" size={14} color={colors.verified} />
-          <Text style={styles.mapLinkText}>Lihat Peta</Text>
-        </Pressable>
-      </View>
-
-      {/* 4. Hitungan Konfirmasi, Judul & Caption ala Instagram */}
       <Pressable
         onPress={() => setExpanded((prev) => !prev)}
         style={styles.engagementBlock}
       >
-        <Text style={styles.confirmCountLine}>
-          {incident.confirmationsCount} warga mengonfirmasi masih ada
-        </Text>
+        {isUrgentActive && (
+          <View style={styles.metaTagRow}>
+            <Text style={styles.urgentInlineText}>Menghalangi jalur evakuasi</Text>
+          </View>
+        )}
 
         <Text style={styles.postTitle}>{incident.title}</Text>
 
@@ -313,7 +403,6 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
           style={styles.captionLine}
           numberOfLines={expanded ? undefined : 2}
         >
-          <Text style={styles.captionAuthor}>{incident.reporterName} </Text>
           {incident.description}
         </Text>
 

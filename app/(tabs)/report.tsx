@@ -84,6 +84,10 @@ export default function ReportScreen() {
     feedMaxWidth,
     heroMediaMaxHeight,
     isLandscape,
+    isCompactHeight,
+    useSplitComposer,
+    landscapeFeedMaxWidth,
+    landscapeMediaWidth,
   } = useResponsiveLayout();
   const shutterScale = useSharedValue(1);
   const shutterAnimStyle = useAnimatedStyle(() => ({
@@ -298,7 +302,7 @@ export default function ReportScreen() {
     if (!detectedCampus) {
       Alert.alert(
         'Di Luar Denah Kampus UMM',
-        'Sesuai aturan F-08, laporan hanya dapat dikirim dari dalam area denah kampus UMM. Aktifkan "Tes di GKB 3" di bawah jika Anda sedang menguji dari luar kampus.'
+        'Laporan hanya dapat dikirim dari dalam area kampus UMM. Aktifkan "Tes di GKB 3" di bawah jika Anda sedang menguji dari luar kampus.'
       );
       return;
     }
@@ -381,8 +385,27 @@ export default function ReportScreen() {
       facing === 'front' && flashMode === 'on' ? 'screen' : flashMode;
 
     return (
-      <View style={styles.cameraScreen}>
-        <View style={styles.viewfinderWrapper}>
+      <View
+        style={[
+          styles.cameraScreen,
+          isLandscape && {
+            flexDirection: 'row',
+            paddingLeft: insets.left,
+            paddingTop: isCompactHeight ? 2 : insets.top,
+            paddingBottom: isCompactHeight ? 2 : 0,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.viewfinderWrapper,
+            isLandscape && {
+              marginVertical: 4,
+              marginHorizontal: 6,
+              borderRadius: isCompactHeight ? 18 : 24,
+            },
+          ]}
+        >
           {!permission?.granted ? (
             <View style={styles.permissionFallback}>
               <View style={styles.permissionIconRing}>
@@ -427,31 +450,18 @@ export default function ReportScreen() {
           )}
 
           <View
-            pointerEvents="none"
-            style={[styles.cornerBracket, styles.bracketTL]}
-          />
-          <View
-            pointerEvents="none"
-            style={[styles.cornerBracket, styles.bracketTR]}
-          />
-          <View
-            pointerEvents="none"
-            style={[styles.cornerBracket, styles.bracketBL]}
-          />
-          <View
-            pointerEvents="none"
-            style={[styles.cornerBracket, styles.bracketBR]}
-          />
-
-          <View
             style={[
               styles.cameraFloatingTop,
-              { paddingTop: Math.max(insets.top, 14) },
+              { paddingTop: isCompactHeight ? 8 : Math.max(insets.top, 14) },
             ]}
           >
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tutup kamera"
               hitSlop={10}
-              onPress={() => router.back()}
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace('/(tabs)')
+              }
               style={({ pressed }) => [
                 styles.glassCircleBtn,
                 pressed && styles.pressed,
@@ -567,16 +577,32 @@ export default function ReportScreen() {
         <View
           style={[
             styles.shutterDock,
-            {
-              paddingTop: isLandscape ? 8 : 14,
-              paddingBottom: Math.max(insets.bottom, isLandscape ? 8 : 14) + 4,
-            },
+            isLandscape
+              ? {
+                  width: 88 + insets.right,
+                  paddingTop: 10,
+                  paddingBottom: 10,
+                  paddingLeft: 8,
+                  paddingRight: Math.max(insets.right, 10),
+                  justifyContent: 'center',
+                }
+              : {
+                  paddingTop: 14,
+                  paddingBottom: Math.max(insets.bottom, 14) + 4,
+                },
           ]}
         >
           <View
             style={[
               styles.shutterControlsRow,
-              { maxWidth: feedMaxWidth, alignSelf: 'center' },
+              isLandscape
+                ? {
+                    flex: 1,
+                    flexDirection: 'column-reverse',
+                    justifyContent: 'space-evenly',
+                    alignItems: 'center',
+                  }
+                : { maxWidth: feedMaxWidth, alignSelf: 'center' },
             ]}
           >
             <Pressable
@@ -610,13 +636,19 @@ export default function ReportScreen() {
                 disabled={isCapturing}
                 style={({ pressed }) => [
                   styles.shutterOuterRing,
+                  isLandscape && { width: 64, height: 64, borderRadius: 32 },
                   pressed && { opacity: 0.9 },
                 ]}
               >
                 {isCapturing ? (
                   <ActivityIndicator color="#0F172A" />
                 ) : (
-                  <View style={styles.shutterInnerCircle} />
+                  <View
+                    style={[
+                      styles.shutterInnerCircle,
+                      isLandscape && { borderRadius: 26 },
+                    ]}
+                  />
                 )}
               </Pressable>
             </Animated.View>
@@ -639,14 +671,312 @@ export default function ReportScreen() {
               />
             </Pressable>
           </View>
-
-          <Text style={styles.shutterHint}>
-            Ketuk tombol rana untuk memotret bukti kondisi lapangan
-          </Text>
         </View>
       </View>
     );
   }
+
+  const authorBannerNode = (
+    <View style={[styles.authorPostBanner, useSplitComposer && { paddingHorizontal: 0, paddingVertical: 8 }]}>
+      <View style={styles.authorBannerLeft}>
+        <View style={styles.authorAvatar}>
+          <Text style={styles.authorAvatarText}>{authorInitials}</Text>
+        </View>
+        <View>
+          <Text style={styles.authorBannerName}>{authorName}</Text>
+          <Text style={styles.authorBannerSub}>
+            {detectedCampus
+              ? detectedCampus.shortName
+              : 'Lokasi belum masuk area kampus'}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+
+  const mediaPreviewNode = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Buka kamera untuk mengambil atau mengulang foto bukti"
+      onPress={() => setStep('camera')}
+      style={({ pressed }) => [
+        styles.heroMediaFrame,
+        useSplitComposer
+          ? { marginHorizontal: 0, width: '100%' }
+          : { maxHeight: heroMediaMaxHeight },
+        pressed && styles.pressed,
+      ]}
+    >
+      {capturedPhotoUri ? (
+        <>
+          <Image
+            source={{ uri: capturedPhotoUri }}
+            style={styles.heroMediaImage}
+            resizeMode="cover"
+          />
+          <View style={styles.retakeFloatingPill}>
+            <Ionicons
+              name="camera-outline"
+              size={13}
+              color={colors.textOnAccent}
+            />
+            <Text style={styles.retakeFloatingText}>Foto Ulang</Text>
+          </View>
+          <View style={styles.heroGpsPill}>
+            <Ionicons
+              name="location-outline"
+              size={12}
+              color={colors.textOnAccent}
+            />
+            <Text style={styles.heroGpsText}>
+              {effectiveCoords
+                ? `GPS Terkunci • ${effectiveCoords.latitude.toFixed(4)}, ${effectiveCoords.longitude.toFixed(4)}`
+                : 'Mencari GPS...'}
+            </Text>
+          </View>
+        </>
+      ) : (
+        <View style={styles.heroNoPhotoBox}>
+          <Ionicons
+            name="camera-outline"
+            size={32}
+            color={colors.textLight}
+          />
+          <Text style={styles.heroNoPhotoTitle}>Ambil Foto Bukti</Text>
+          <Text style={styles.heroNoPhotoSub}>
+            Ketuk untuk memotret langsung kondisi di lokasi kejadian.
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+
+  const composerFormNodes = (
+    <>
+      <View style={styles.captionBlock}>
+        <TextInput
+          style={styles.titleInput}
+          placeholder="Tulis judul masalah singkat..."
+          placeholderTextColor={colors.textLight}
+          value={title}
+          onChangeText={handleTitleChange}
+          maxLength={90}
+        />
+        <TextInput
+          style={[styles.descInput, useSplitComposer && { minHeight: 56 }]}
+          placeholder="Tulis keterangan detail lokasi gedung UMM, dampak, atau kondisi..."
+          placeholderTextColor={colors.textLight}
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          textAlignVertical="top"
+        />
+      </View>
+
+      {nearbyDuplicate && (
+        <View style={styles.duplicateBanner}>
+          <Ionicons
+            name="information-circle"
+            size={18}
+            color={colors.danger}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.duplicateTitle}>
+              Laporan serupa berjarak ≤{DUPLICATE_RADIUS_METERS}m terdeteksi
+            </Text>
+            <Text style={styles.duplicateDesc} numberOfLines={2}>
+              "{nearbyDuplicate.title}" sudah aktif di area gedung ini.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/map',
+                params: { incidentId: nearbyDuplicate.id },
+              })
+            }
+          >
+            <Text style={styles.duplicateLink}>Cek</Text>
+          </Pressable>
+        </View>
+      )}
+
+      <View style={styles.formSection}>
+        <View style={styles.inlineRow}>
+          <View style={styles.inlineRowLeft}>
+            <View style={styles.rowIconBadge}>
+              <Ionicons
+                name="location-outline"
+                size={18}
+                color={detectedCampus ? colors.success : colors.warning}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowLabel}>
+                {detectedCampus
+                  ? detectedCampus.shortName
+                  : 'Di Luar Denah Kampus UMM'}
+              </Text>
+              <Text style={styles.coordsValue}>
+                {effectiveCoords
+                  ? `${effectiveCoords.latitude.toFixed(5)}, ${effectiveCoords.longitude.toFixed(5)}`
+                  : 'Mencari sinyal GPS...'}
+              </Text>
+            </View>
+          </View>
+
+          <Pressable
+            onPress={() => setUseCampusSimulation((prev) => !prev)}
+            style={[
+              styles.topicChip,
+              useCampusSimulation && styles.topicChipSelected,
+            ]}
+          >
+            <Text
+              style={[
+                styles.topicChipText,
+                useCampusSimulation && styles.topicChipTextSelected,
+              ]}
+            >
+              {useCampusSimulation ? 'GPS Asli' : 'Tes di GKB 3'}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.formSection}>
+        <Text style={styles.sectionLabel}>Topik Laporan</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsScroll}
+        >
+          {CATEGORIES.map((catKey) => {
+            const meta = CATEGORY_METADATA[catKey];
+            const selected = category === catKey;
+            return (
+              <Pressable
+                key={catKey}
+                style={[
+                  styles.topicChip,
+                  selected && styles.topicChipSelected,
+                ]}
+                onPress={() => setCategory(catKey)}
+              >
+                <Ionicons
+                  name={meta.icon as any}
+                  size={14}
+                  color={selected ? colors.textInverse : colors.textBody}
+                />
+                <Text
+                  style={[
+                    styles.topicChipText,
+                    selected && styles.topicChipTextSelected,
+                  ]}
+                >
+                  {meta.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <View style={styles.formSection}>
+        <Text style={styles.sectionLabel}>Tingkat Urgensi</Text>
+        <View style={styles.severitySegmented}>
+          {SEVERITIES.map((sevKey) => {
+            const meta = SEVERITY_METADATA[sevKey];
+            const selected = severity === sevKey;
+            return (
+              <Pressable
+                key={sevKey}
+                style={[
+                  styles.severityBtn,
+                  selected && styles.severityBtnSelected,
+                ]}
+                onPress={() => setSeverity(sevKey)}
+              >
+                <View
+                  style={[
+                    styles.severityDot,
+                    { backgroundColor: meta.color },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.severityBtnText,
+                    selected && styles.severityBtnTextSelected,
+                  ]}
+                >
+                  {meta.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={styles.formSection}>
+        <View style={styles.inlineRow}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={styles.rowLabel}>Menghalangi Jalur Evakuasi</Text>
+            <Text style={styles.rowSublabel}>
+              Aktifkan jika masalah menutup tangga darurat, pintu keluar, atau
+              akses disabilitas
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="Menghalangi jalur evakuasi"
+            value={evacuationBarrier}
+            onValueChange={setEvacuationBarrier}
+            trackColor={{ false: colors.border, true: colors.danger }}
+            thumbColor={colors.textOnAccent}
+          />
+        </View>
+      </View>
+    </>
+  );
+
+  const footerButtonsNode = (
+    <>
+      <Pressable
+        disabled={isSubmitting}
+        style={({ pressed }) => [
+          styles.draftOutlineBtn,
+          pressed && styles.pressed,
+        ]}
+        onPress={handleSaveOfflineDraft}
+      >
+        <Ionicons name="bookmark-outline" size={16} color={colors.textMain} />
+        <Text style={styles.draftOutlineText}>Simpan Draf</Text>
+      </Pressable>
+
+      <Pressable
+        disabled={isSubmitting}
+        style={({ pressed }) => [
+          styles.publishSolidBtn,
+          pressed && styles.pressed,
+        ]}
+        onPress={handleSubmitReport}
+      >
+        {isSubmitting ? (
+          <ActivityIndicator size="small" color={colors.textInverse} />
+        ) : (
+          <>
+            <Ionicons
+              name="paper-plane-outline"
+              size={16}
+              color={colors.textInverse}
+            />
+            <Text style={styles.publishSolidText}>
+              {isOnline ? 'Bagikan ke Feed' : 'Simpan & Auto-Sync'}
+            </Text>
+          </>
+        )}
+      </Pressable>
+    </>
+  );
 
   return (
     <KeyboardAvoidingView
@@ -656,10 +986,17 @@ export default function ReportScreen() {
       <View
         style={[
           styles.composerHeader,
-          { paddingTop: Math.max(insets.top, 12) + 4 },
+          {
+            paddingTop: isCompactHeight ? Math.max(insets.top, 6) : Math.max(insets.top, 12) + 4,
+            paddingBottom: isCompactHeight ? 8 : 12,
+            paddingLeft: isLandscape ? Math.max(insets.left, 16) : 16,
+            paddingRight: isLandscape ? Math.max(insets.right, 16) : 16,
+          },
         ]}
       >
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Kembali ke kamera"
           hitSlop={8}
           onPress={() => setStep('camera')}
           style={styles.headerBackBtn}
@@ -670,6 +1007,8 @@ export default function ReportScreen() {
         <Text style={styles.composerHeaderTitle}>Postingan Baru</Text>
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isOnline ? 'Bagikan laporan ke feed' : 'Antrekan laporan'}
           disabled={isSubmitting}
           onPress={handleSubmitReport}
           style={({ pressed }) => [
@@ -685,312 +1024,73 @@ export default function ReportScreen() {
 
       <SyncAndOfflineBanner />
 
-      <ScrollView
-        contentContainerStyle={[
-          styles.composerScroll,
-          { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <Animated.View entering={FadeIn.duration(220)}>
-        <View style={styles.authorPostBanner}>
-          <View style={styles.authorBannerLeft}>
-            <View style={styles.authorAvatar}>
-              <Text style={styles.authorAvatarText}>{authorInitials}</Text>
-            </View>
-            <View>
-              <Text style={styles.authorBannerName}>{authorName}</Text>
-              <Text style={styles.authorBannerSub}>
-                {detectedCampus
-                  ? detectedCampus.shortName
-                  : 'Lokasi belum masuk area kampus'}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Buka kamera untuk mengambil atau mengulang foto bukti"
-          onPress={() => setStep('camera')}
-          style={({ pressed }) => [
-            styles.heroMediaFrame,
-            { maxHeight: heroMediaMaxHeight },
-            pressed && styles.pressed,
-          ]}
+      {useSplitComposer ? (
+        <Animated.View
+          entering={FadeIn.duration(220)}
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            width: '100%',
+            maxWidth: landscapeFeedMaxWidth + 80,
+            alignSelf: 'center',
+            paddingLeft: Math.max(insets.left, 16),
+            paddingRight: Math.max(insets.right, 16),
+            paddingVertical: 10,
+            gap: 16,
+          }}
         >
-          {capturedPhotoUri ? (
-            <>
-              <Image
-                source={{ uri: capturedPhotoUri }}
-                style={styles.heroMediaImage}
-                resizeMode="cover"
-              />
-              <View style={styles.retakeFloatingPill}>
-                <Ionicons
-                  name="camera-outline"
-                  size={13}
-                  color={colors.textOnAccent}
-                />
-                <Text style={styles.retakeFloatingText}>Foto Ulang</Text>
-              </View>
-              <View style={styles.heroGpsPill}>
-                <Ionicons
-                  name="location-outline"
-                  size={12}
-                  color={colors.textOnAccent}
-                />
-                <Text style={styles.heroGpsText}>
-                  {effectiveCoords
-                    ? `GPS Terkunci • ${effectiveCoords.latitude.toFixed(4)}, ${effectiveCoords.longitude.toFixed(4)}`
-                    : 'Mencari GPS...'}
-                </Text>
-              </View>
-            </>
-          ) : (
-            <View style={styles.heroNoPhotoBox}>
-              <Ionicons
-                name="camera-outline"
-                size={32}
-                color={colors.textLight}
-              />
-              <Text style={styles.heroNoPhotoTitle}>Ambil Foto Bukti</Text>
-              <Text style={styles.heroNoPhotoSub}>
-                Ketuk area ini untuk membuka kamera dan menyertakan bukti visual
-                ke bucket Storage.
-              </Text>
-            </View>
-          )}
-        </Pressable>
-
-        <View style={styles.captionBlock}>
-          <TextInput
-            style={styles.titleInput}
-            placeholder="Tulis judul masalah singkat..."
-            placeholderTextColor={colors.textLight}
-            value={title}
-            onChangeText={handleTitleChange}
-            maxLength={90}
-          />
-          <TextInput
-            style={styles.descInput}
-            placeholder="Tulis keterangan detail lokasi gedung UMM, dampak, atau kondisi..."
-            placeholderTextColor={colors.textLight}
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            textAlignVertical="top"
-          />
-        </View>
-
-        {nearbyDuplicate && (
-          <View style={styles.duplicateBanner}>
-            <Ionicons
-              name="information-circle"
-              size={18}
-              color={colors.danger}
-            />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.duplicateTitle}>
-                Laporan serupa berjarak ≤{DUPLICATE_RADIUS_METERS}m terdeteksi
-              </Text>
-              <Text style={styles.duplicateDesc} numberOfLines={2}>
-                "{nearbyDuplicate.title}" sudah aktif di area gedung ini.
-              </Text>
-            </View>
-            <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: '/(tabs)/map',
-                  params: { incidentId: nearbyDuplicate.id },
-                })
-              }
-            >
-              <Text style={styles.duplicateLink}>Cek</Text>
-            </Pressable>
-          </View>
-        )}
-
-        <View style={styles.formSection}>
-          <View style={styles.inlineRow}>
-            <View style={styles.inlineRowLeft}>
-              <View style={styles.rowIconBadge}>
-                <Ionicons
-                  name="location-outline"
-                  size={18}
-                  color={detectedCampus ? colors.success : colors.warning}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowLabel}>
-                  {detectedCampus
-                    ? detectedCampus.shortName
-                    : 'Di Luar Denah Kampus UMM'}
-                </Text>
-                <Text style={styles.coordsValue}>
-                  {effectiveCoords
-                    ? `${effectiveCoords.latitude.toFixed(5)}, ${effectiveCoords.longitude.toFixed(5)}`
-                    : 'Mencari sinyal GPS...'}
-                </Text>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={() => setUseCampusSimulation((prev) => !prev)}
-              style={[
-                styles.topicChip,
-                useCampusSimulation && styles.topicChipSelected,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.topicChipText,
-                  useCampusSimulation && styles.topicChipTextSelected,
-                ]}
-              >
-                {useCampusSimulation ? 'GPS Asli' : 'Tes di GKB 3'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.formSection}>
-          <Text style={styles.sectionLabel}>Topik Laporan</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsScroll}
+          <View
+            style={{
+              width: landscapeMediaWidth + 12,
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
           >
-            {CATEGORIES.map((catKey) => {
-              const meta = CATEGORY_METADATA[catKey];
-              const selected = category === catKey;
-              return (
-                <Pressable
-                  key={catKey}
-                  style={[
-                    styles.topicChip,
-                    selected && styles.topicChipSelected,
-                  ]}
-                  onPress={() => setCategory(catKey)}
-                >
-                  <Ionicons
-                    name={meta.icon as any}
-                    size={14}
-                    color={selected ? colors.textInverse : colors.textBody}
-                  />
-                  <Text
-                    style={[
-                      styles.topicChipText,
-                      selected && styles.topicChipTextSelected,
-                    ]}
-                  >
-                    {meta.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        <View style={styles.formSection}>
-          <Text style={styles.sectionLabel}>Tingkat Urgensi</Text>
-          <View style={styles.severitySegmented}>
-            {SEVERITIES.map((sevKey) => {
-              const meta = SEVERITY_METADATA[sevKey];
-              const selected = severity === sevKey;
-              return (
-                <Pressable
-                  key={sevKey}
-                  style={[
-                    styles.severityBtn,
-                    selected && styles.severityBtnSelected,
-                  ]}
-                  onPress={() => setSeverity(sevKey)}
-                >
-                  <View
-                    style={[
-                      styles.severityDot,
-                      { backgroundColor: meta.color },
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      styles.severityBtnText,
-                      selected && styles.severityBtnTextSelected,
-                    ]}
-                  >
-                    {meta.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={styles.formSection}>
-          <View style={styles.inlineRow}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={styles.rowLabel}>Menghalangi Jalur Evakuasi</Text>
-              <Text style={styles.rowSublabel}>
-                Aktifkan jika masalah menutup tangga darurat, pintu keluar, atau
-                akses disabilitas
-              </Text>
+            <View>
+              {authorBannerNode}
+              {mediaPreviewNode}
             </View>
-            <Switch
-              accessibilityLabel="Menghalangi jalur evakuasi"
-              value={evacuationBarrier}
-              onValueChange={setEvacuationBarrier}
-              trackColor={{ false: colors.border, true: colors.danger }}
-              thumbColor={colors.textOnAccent}
-            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {footerButtonsNode}
+            </View>
           </View>
-        </View>
+
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingBottom: 20 }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {composerFormNodes}
+          </ScrollView>
         </Animated.View>
-      </ScrollView>
+      ) : (
+        <>
+          <ScrollView
+            contentContainerStyle={[
+              styles.composerScroll,
+              { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Animated.View entering={FadeIn.duration(220)}>
+              {authorBannerNode}
+              {mediaPreviewNode}
+              {composerFormNodes}
+            </Animated.View>
+          </ScrollView>
 
-      <View
-        style={[
-          styles.composerFooter,
-          { paddingBottom: Math.max(insets.bottom, 12) },
-        ]}
-      >
-        <Pressable
-          disabled={isSubmitting}
-          style={({ pressed }) => [
-            styles.draftOutlineBtn,
-            pressed && styles.pressed,
-          ]}
-          onPress={handleSaveOfflineDraft}
-        >
-          <Ionicons name="bookmark-outline" size={16} color={colors.textMain} />
-          <Text style={styles.draftOutlineText}>Simpan Draf</Text>
-        </Pressable>
-
-        <Pressable
-          disabled={isSubmitting}
-          style={({ pressed }) => [
-            styles.publishSolidBtn,
-            pressed && styles.pressed,
-          ]}
-          onPress={handleSubmitReport}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color={colors.textInverse} />
-          ) : (
-            <>
-              <Ionicons
-                name="paper-plane-outline"
-                size={16}
-                color={colors.textInverse}
-              />
-              <Text style={styles.publishSolidText}>
-                {isOnline ? 'Bagikan ke Feed' : 'Simpan & Auto-Sync'}
-              </Text>
-            </>
-          )}
-        </Pressable>
-      </View>
+          <View
+            style={[
+              styles.composerFooter,
+              { paddingBottom: Math.max(insets.bottom, 12) },
+            ]}
+          >
+            {footerButtonsNode}
+          </View>
+        </>
+      )}
 
       <AuthSheet
         visible={authSheetVisible}

@@ -6,7 +6,10 @@ export interface ResponsiveMetrics {
   isCompactWidth: boolean;
   isCompactHeight: boolean;
   isWideScreen: boolean;
+  useLandscapePostCard: boolean;
   feedMaxWidth: number;
+  landscapeFeedMaxWidth: number;
+  landscapeMediaWidth: number;
   feedCardWidth: number;
   authMaxWidth: number;
   modalMaxWidth: number;
@@ -42,10 +45,21 @@ export function computeResponsiveMetrics(
     ? 500
     : Math.min(safeWidth - 32, 460);
 
-  const mapSheetMaxWidth =
-    isTablet || isLandscape
-      ? Math.min(410, Math.round(safeWidth * 0.46))
-      : safeWidth - 32;
+  const useLandscapePostCard = isLandscape && isCompactHeight;
+  const landscapeFeedMaxWidth = Math.min(
+    Math.max(FEED_INSTAGRAM_MAX_WIDTH, safeWidth - 32),
+    760
+  );
+  const landscapeMediaWidth = Math.min(
+    256,
+    Math.max(204, Math.round(safeHeight * 0.6))
+  );
+
+  const mapSheetMaxWidth = useLandscapePostCard
+    ? Math.min(350, Math.round(safeWidth * 0.43))
+    : isTablet || isLandscape
+    ? Math.min(410, Math.round(safeWidth * 0.46))
+    : safeWidth - 32;
 
   const heroMediaMaxHeight = isLandscape
     ? Math.max(150, Math.min(240, Math.round(safeHeight * 0.42)))
@@ -61,7 +75,10 @@ export function computeResponsiveMetrics(
     isCompactWidth,
     isCompactHeight,
     isWideScreen,
+    useLandscapePostCard,
     feedMaxWidth: FEED_INSTAGRAM_MAX_WIDTH,
+    landscapeFeedMaxWidth,
+    landscapeMediaWidth,
     feedCardWidth,
     authMaxWidth,
     modalMaxWidth,
