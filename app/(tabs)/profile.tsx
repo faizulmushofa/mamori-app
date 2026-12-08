@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -31,8 +31,7 @@ import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBann
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { colors, themePreference, setThemePreference } = useTheme();
-  const { feedMaxWidth, isWideScreen, isLandscape, isCompactHeight } =
-    useResponsiveLayout();
+  const { feedMaxWidth, isLandscape, isCompactHeight } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
   const { profile, isAuthenticated, signOut } = useAuth();
 
@@ -50,19 +49,29 @@ export default function ProfileScreen() {
   const [inputNim, setInputNim] = useState<string>('');
   const [inputCampusEmail, setInputCampusEmail] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const verifyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let isMounted = true;
-    Promise.all([checkLocationPermission(), checkCameraPermission()]).then(
-      ([loc, cam]) => {
+    Promise.all([checkLocationPermission(), checkCameraPermission()])
+      .then(([loc, cam]) => {
         if (isMounted) {
           setLocationPermGranted(loc === 'granted');
           setCameraPermGranted(cam === 'granted');
         }
-      }
-    );
+      })
+      .catch(() => {
+        if (isMounted) {
+          setLocationPermGranted(false);
+          setCameraPermGranted(false);
+        }
+      });
     return () => {
       isMounted = false;
+      if (verifyTimerRef.current) {
+        clearTimeout(verifyTimerRef.current);
+        verifyTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -80,7 +89,11 @@ export default function ProfileScreen() {
     }
 
     setIsVerifying(true);
-    setTimeout(() => {
+    if (verifyTimerRef.current) {
+      clearTimeout(verifyTimerRef.current);
+    }
+    verifyTimerRef.current = setTimeout(() => {
+      verifyTimerRef.current = null;
       setIsVerifying(false);
       setShowVerifyForm(false);
       Alert.alert(
@@ -270,11 +283,11 @@ export default function ProfileScreen() {
                 { key: 'system', label: 'Sistem', icon: 'phone-portrait-outline' },
                 { key: 'light', label: 'Terang', icon: 'sunny-outline' },
                 { key: 'dark', label: 'Gelap', icon: 'moon-outline' },
-              ] as const satisfies ReadonlyArray<{
+              ] as const satisfies readonly {
                 key: ThemePreference;
                 label: string;
                 icon: 'phone-portrait-outline' | 'sunny-outline' | 'moon-outline';
-              }>
+              }[]
             ).map((opt) => {
               const active = themePreference === opt.key;
               return (

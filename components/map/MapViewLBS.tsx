@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { memo, useRef, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -39,7 +39,7 @@ const getCategoryPinIcon = (category: IncidentCategory) => {
 /**
  * Peta LBS Interaktif UMM (Native `react-native-maps`)
  */
-export const MapViewLBS: React.FC<MapViewLBSProps> = ({
+export const MapViewLBS = memo<MapViewLBSProps>(function MapViewLBS({
   activeCampus,
   campuses,
   onSelectCampus,
@@ -54,7 +54,7 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   onSelectIncident,
   onRefreshGPS,
   topInset = 16,
-}) => {
+}) {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -63,13 +63,14 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   const mapRef = useRef<MapView | null>(null);
   const [mapType, setMapType] = useState<'standard' | 'hybrid'>('standard');
   // Izinkan Google Maps / Apple Maps merender ulang bitmap marker saat mount, tema berubah, atau pin dipilih sebelum membekukan tracksViewChanges.
-  const [trackMarkerChanges, setTrackMarkerChanges] = useState<boolean>(true);
+  const markerSignature = `${activeCampus.id}:${isDark}:${selectedIncident?.id ?? ''}:${incidents.length}:${isSimulatedInside}`;
+  const [settledSignature, setSettledSignature] = useState<string>('');
+  const trackMarkerChanges = settledSignature !== markerSignature;
 
   useEffect(() => {
-    setTrackMarkerChanges(true);
-    const timer = setTimeout(() => setTrackMarkerChanges(false), 450);
+    const timer = setTimeout(() => setSettledSignature(markerSignature), 450);
     return () => clearTimeout(timer);
-  }, [activeCampus.id, isDark, selectedIncident?.id, incidents.length, isSimulatedInside]);
+  }, [markerSignature]);
 
   const initialRegion: Region = {
     latitude: activeCampus.center.latitude,
@@ -263,8 +264,8 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
                   backgroundColor: isLoadingGPS
                     ? colors.warning
                     : isInsideCampus
-                    ? colors.success
-                    : colors.warning,
+                      ? colors.success
+                      : colors.warning,
                 },
               ]}
             />
@@ -273,10 +274,10 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
               {isLoadingGPS
                 ? 'Mencari GPS...'
                 : isInsideCampus
-                ? isSimulatedInside
-                  ? 'Mode Simulasi Kampus'
-                  : 'Di Dalam Area'
-                : 'Di Luar Denah'}
+                  ? isSimulatedInside
+                    ? 'Mode Simulasi Kampus'
+                    : 'Di Dalam Area'
+                  : 'Di Luar Denah'}
             </Text>
             {isLoadingGPS && (
               <ActivityIndicator size="small" color={colors.primary} />
@@ -334,17 +335,17 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
           { right: isLandscape ? Math.max(insets.right, 12) : 12 },
           selectedIncident
             ? {
-                bottom:
-                  isLandscape
-                    ? 50 + Math.max(insets.bottom, 8) + 12
-                    : mapControlsRaisedBottom + 56,
-              }
+              bottom:
+                isLandscape
+                  ? 50 + Math.max(insets.bottom, 8) + 12
+                  : mapControlsRaisedBottom + 56,
+            }
             : {
-                bottom:
-                  (isCompactHeight ? 56 : 64) +
-                  Math.max(insets.bottom, isCompactHeight ? 8 : 14) +
-                  60,
-              },
+              bottom:
+                (isCompactHeight ? 56 : 64) +
+                Math.max(insets.bottom, isCompactHeight ? 8 : 14) +
+                60,
+            },
         ]}
       >
         <Pressable
@@ -380,4 +381,4 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
       </View>
     </View>
   );
-};
+});

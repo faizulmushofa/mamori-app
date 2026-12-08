@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   FlatList,
   Pressable,
-  ActivityIndicator,
   Alert,
-  Image,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,29 +14,26 @@ import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/my-reports.style';
 import { useAuth } from '../../hooks/useAuth';
 import { useMamoriStore } from '../../stores/useMamoriStore';
-import {
-  CATEGORY_METADATA,
-  STATUS_METADATA,
-  resolveBadgePalette,
-} from '../../lib/constants/incident.constants';
-import type {
-  IncidentCategory,
-  IncidentItem,
-  IncidentStatus,
-} from '../../lib/types/incident.types';
+import { REPORTS_FLATLIST_PERF_CONFIG } from '../../lib/actions/performance.actions';
+import type { IncidentItem } from '../../lib/types/incident.types';
+import type { ReportDraft } from '../../lib/types/storage.types';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
 import { ReportSkeletonList } from '../../components/common/SkeletonLoader';
+import { SubmittedReportCard } from '../../components/reports/SubmittedReportCard';
+import { OfflineDraftCard } from '../../components/reports/OfflineDraftCard';
+
+const extractIncidentKey = (item: IncidentItem) => item.id;
+const extractDraftKey = (item: ReportDraft) => item.id;
 
 /**
  * Tab 4: Aktivitas Laporan Saya & Antrean Draf Offline Terhubung ke Zustand Store
  */
 export default function MyReportsScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { feedMaxWidth, isWideScreen, isLandscape, isCompactHeight } =
-    useResponsiveLayout();
+  const { feedMaxWidth, isLandscape, isCompactHeight } = useResponsiveLayout();
   const { isAuthenticated, user, profile } = useAuth();
   const [activeTab, setActiveTab] = useState<'submitted' | 'drafts'>('submitted');
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
@@ -52,27 +48,43 @@ export default function MyReportsScreen() {
   const syncPendingDrafts = useMamoriStore((s) => s.syncPendingDrafts);
 
   useEffect(() => {
-    reloadDrafts();
+    reloadDrafts().catch(() => {
+      // Cache draf lokal ditangani secara graceful oleh store
+    });
   }, [reloadDrafts]);
 
-  const handleDeleteDraft = (draftId: string) => {
-    Alert.alert(
-      'Hapus Draf?',
-      'Draf ini akan dihapus permanen dari penyimpanan lokal perangkat.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: async () => {
-            await removeOfflineDraft(draftId);
+  const handleDeleteDraft = useCallback(
+    (draftId: string) => {
+      Alert.alert(
+        'Hapus Draf?',
+        'Draf ini akan dihapus permanen dari penyimpanan lokal perangkat.',
+        [
+          { text: 'Batal', style: 'cancel' },
+          {
+            text: 'Hapus',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await removeOfflineDraft(draftId);
+              } catch (err) {
+                Alert.alert(
+                  'Gagal Menghapus Draf',
+                  err instanceof Error
+                    ? err.message
+                    : 'Tidak dapat menghapus berkas draf dari penyimpanan lokal.'
+                );
+              }
+            },
           },
-        },
-      ]
-    );
-  };
+        ]
+      );
+    },
+    [removeOfflineDraft]
+  );
 
-  const handleManualSyncAll = async () => {
+  const reporterName = profile?.name;
+
+  const handleManualSyncAll = useCallback(async () => {
     if (!isAuthenticated) {
       setAuthSheetVisible(true);
       return;
@@ -84,15 +96,48 @@ export default function MyReportsScreen() {
       );
       return;
     }
-    await syncPendingDrafts({ reporterName: profile?.name });
-  };
+    try {
+      await syncPendingDrafts({ reporterName });
+    } catch (err) {
+      Alert.alert(
+        'Sinkronisasi Belum Berhasil',
+        err instanceof Error
+          ? err.message
+          : 'Sebagian draf tetap aman di perangkat dan akan dicoba kembali otomatis.'
+      );
+    }
+  }, [isAuthenticated, isOnline, syncPendingDrafts, reporterName]);
 
-  const mySubmittedReports: IncidentItem[] =
-    isAuthenticated && user
-      ? incidents.filter((item) => item.reporterId === user.id)
-      : [];
+  const mySubmittedReports = useMemo<IncidentItem[]>(
+    () =>
+      isAuthenticated && user
+        ? incidents.filter((item) => item.reporterId === user.id)
+        : [],
+    [incidents, isAuthenticated, user]
+  );
 
   const isSyncing = syncBanner.status === 'syncing';
+
+  const renderSubmittedItem = useCallback(
+    ({ item }: { item: IncidentItem }) => (
+      <SubmittedReportCard item={item} maxWidth={feedMaxWidth} />
+    ),
+    [feedMaxWidth]
+  );
+
+  const renderDraftItem = useCallback(
+    ({ item }: { item: ReportDraft }) => (
+      <OfflineDraftCard
+        item={item}
+        maxWidth={feedMaxWidth}
+        isOnline={isOnline}
+        isSyncing={isSyncing}
+        onDelete={handleDeleteDraft}
+        onSyncAll={handleManualSyncAll}
+      />
+    ),
+    [feedMaxWidth, isOnline, isSyncing, handleDeleteDraft, handleManualSyncAll]
+  );
 
   return (
     <View
@@ -106,7 +151,9 @@ export default function MyReportsScreen() {
           style={[
             styles.header,
             {
-              paddingTop: isCompactHeight ? Math.max(insets.top, 6) + 2 : Math.max(insets.top, 12) + 4,
+              paddingTop: isCompactHeight
+                ? Math.max(insets.top, 6) + 2
+                : Math.max(insets.top, 12) + 4,
               paddingBottom: isCompactHeight ? 6 : 10,
             },
           ]}
@@ -154,7 +201,7 @@ export default function MyReportsScreen() {
             style={styles.switcherTab}
             onPress={() => {
               setActiveTab('drafts');
-              reloadDrafts();
+              reloadDrafts().catch(() => {});
             }}
           >
             <Text
@@ -191,116 +238,47 @@ export default function MyReportsScreen() {
         ) : (
           <FlatList
             data={mySubmittedReports}
-            keyExtractor={(item) => item.id}
+            keyExtractor={extractIncidentKey}
+            renderItem={renderSubmittedItem}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => {
-              const statusMeta = STATUS_METADATA[item.status];
-              const statusPalette = resolveBadgePalette(statusMeta, isDark);
-              const catMeta = CATEGORY_METADATA[item.category];
-
-              return (
-                <View style={[styles.itemRow, { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' }]}>
-                  <View style={styles.itemHeaderWithMedia}>
-                    <View style={styles.itemThumbWrap}>
-                      {item.photoUrl ? (
-                        <Image
-                          source={{ uri: item.photoUrl }}
-                          style={styles.itemThumbImg}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <Ionicons
-                          name="camera-outline"
-                          size={22}
-                          color={colors.textLight}
-                        />
-                      )}
-                    </View>
-
-                    <View style={styles.itemHeaderBody}>
-                      <View style={styles.itemTopMeta}>
-                        <Text style={styles.itemCategory} numberOfLines={1}>
-                          {catMeta.label} • {item.locationLabel || 'UMM Kampus 3'}
-                        </Text>
-                        <View
-                          style={[
-                            styles.statusPill,
-                            { backgroundColor: statusPalette.bgColor },
-                          ]}
-                        >
-                          <Text
-                            style={[styles.statusPillText, { color: statusPalette.color }]}
-                          >
-                            {statusMeta.label}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.itemTitle} numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.itemDesc} numberOfLines={2}>
-                        {item.description}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.timelineTrack}>
-                    {(
-                      [
-                        'dilaporkan',
-                        'terverifikasi',
-                        'diteruskan',
-                        'dikerjakan',
-                        'selesai',
-                      ] as IncidentStatus[]
-                    ).map((stepKey, idx) => {
-                      const reached =
-                        STATUS_METADATA[stepKey].stepOrder <= statusMeta.stepOrder;
-                      return (
-                        <React.Fragment key={stepKey}>
-                          <View
-                            style={[
-                              styles.stepDot,
-                              reached && styles.stepDotReached,
-                            ]}
-                          />
-                          {idx < 4 && (
-                            <View
-                              style={[
-                                styles.stepBar,
-                                reached && styles.stepBarReached,
-                              ]}
-                            />
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </View>
-
-                  <View style={styles.itemFooter}>
-                    <Text style={styles.footerMeta}>
-                      {new Date(item.createdAt).toLocaleDateString('id-ID', {
-                        day: 'numeric',
-                        month: 'short',
-                      })}
-                    </Text>
-                    <Text style={styles.footerMetaStrong}>
-                      ▲ {item.confirmationsCount} konfirmasi
-                    </Text>
-                  </View>
-                </View>
-              );
-            }}
+            initialNumToRender={REPORTS_FLATLIST_PERF_CONFIG.initialNumToRender}
+            maxToRenderPerBatch={REPORTS_FLATLIST_PERF_CONFIG.maxToRenderPerBatch}
+            windowSize={REPORTS_FLATLIST_PERF_CONFIG.windowSize}
+            updateCellsBatchingPeriod={
+              REPORTS_FLATLIST_PERF_CONFIG.updateCellsBatchingPeriod
+            }
+            removeClippedSubviews={Platform.OS === 'android'}
+            ListEmptyComponent={
+              <View style={styles.emptyCenter}>
+                <Ionicons
+                  name="document-text-outline"
+                  size={32}
+                  color={colors.textLight}
+                />
+                <Text style={styles.emptyTitle}>Belum Ada Laporan Terkirim</Text>
+                <Text style={styles.emptySubtitle}>
+                  Laporan fasilitas atau risiko K3 yang Anda publikasikan akan
+                  muncul di sini lengkap dengan progres penanganannya.
+                </Text>
+              </View>
+            }
           />
         )
       ) : (
         <FlatList
           data={drafts}
-          keyExtractor={(item) => item.id}
+          keyExtractor={extractDraftKey}
+          renderItem={renderDraftItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={REPORTS_FLATLIST_PERF_CONFIG.initialNumToRender}
+          maxToRenderPerBatch={REPORTS_FLATLIST_PERF_CONFIG.maxToRenderPerBatch}
+          windowSize={REPORTS_FLATLIST_PERF_CONFIG.windowSize}
+          updateCellsBatchingPeriod={
+            REPORTS_FLATLIST_PERF_CONFIG.updateCellsBatchingPeriod
+          }
+          removeClippedSubviews={Platform.OS === 'android'}
           ListEmptyComponent={
             isLoadingDrafts ? (
               <ReportSkeletonList count={3} />
@@ -315,71 +293,6 @@ export default function MyReportsScreen() {
               </View>
             )
           }
-          renderItem={({ item }) => {
-            const cat = (
-              item.category === 'risiko-bencana' ? 'bencana' : item.category
-            ) as IncidentCategory;
-            const catMeta = CATEGORY_METADATA[cat] || CATEGORY_METADATA.lainnya;
-
-            return (
-              <View style={[styles.itemRow, { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' }]}>
-                <View style={styles.itemTopMeta}>
-                  <Text style={styles.itemCategory}>
-                    {catMeta.label} • Antrean Auto-Sync
-                  </Text>
-                  <Text style={styles.footerMeta}>
-                    {new Date(item.createdAt).toLocaleTimeString('id-ID', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </Text>
-                </View>
-
-                <Text style={styles.itemTitle} numberOfLines={2}>
-                  {item.description}
-                </Text>
-                <Text style={styles.coordsMono}>
-                  GPS: {item.coords.latitude.toFixed(5)},{' '}
-                  {item.coords.longitude.toFixed(5)}
-                </Text>
-
-                <View style={styles.draftActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Hapus draf ${catMeta.label}`}
-                    style={styles.deleteBtn}
-                    onPress={() => handleDeleteDraft(item.id)}
-                  >
-                    <Text style={styles.deleteBtnText}>Hapus</Text>
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Sinkronkan draf laporan"
-                    accessibilityState={{ disabled: isSyncing }}
-                    disabled={isSyncing}
-                    style={styles.syncBtn}
-                    onPress={handleManualSyncAll}
-                  >
-                    {isSyncing ? (
-                      <ActivityIndicator size="small" color={colors.textInverse} />
-                    ) : (
-                      <>
-                        <Ionicons
-                          name="arrow-up-outline"
-                          size={15}
-                          color={colors.textInverse}
-                        />
-                        <Text style={styles.syncBtnText}>
-                          {isOnline ? 'Sinkronkan Sekarang' : 'Menunggu Sinyal'}
-                        </Text>
-                      </>
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            );
-          }}
         />
       )}
 

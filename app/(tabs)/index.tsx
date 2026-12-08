@@ -1,15 +1,20 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import React, {
+  useState,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+} from 'react';
 import {
   View,
   Text,
   FlatList,
   Pressable,
-  RefreshControl,
-  Modal,
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Switch,
+  RefreshControl,
+  Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,32 +22,33 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/feed.style';
+import { useLocationTracking } from '../../hooks/useLocationTracking';
+import { useAuth } from '../../hooks/useAuth';
+import { useMamoriStore } from '../../stores/useMamoriStore';
+import { useIncidentFeedController } from '../../hooks/useIncidentFeedController';
+import { CATEGORY_METADATA } from '../../lib/constants/incident.constants';
 import {
-  CATEGORY_METADATA,
-  STATUS_METADATA,
-  resolveBadgePalette,
-} from '../../lib/constants/incident.constants';
+  FEED_FLATLIST_PERF_CONFIG,
+  quantizeCampusDistanceMeters,
+} from '../../lib/actions/performance.actions';
 import type {
   IncidentCategory,
   IncidentItem,
-  IncidentSeverity,
 } from '../../lib/types/incident.types';
-import { useLocationTracking, formatDistance } from '../../hooks/useLocationTracking';
-import { useAuth } from '../../hooks/useAuth';
-import { useMamoriStore } from '../../stores/useMamoriStore';
-import {
-  createIncidentSearchPipeline,
-  type FeedSortMode,
-  type FeedSortOption,
-  type FeedStatusFilter,
-} from '../../lib/actions/rxjs.actions';
 import { IncidentFeedCard } from '../../components/feed/IncidentFeedCard';
+import {
+  FeedFilterSheet,
+  SEVERITY_FILTERS,
+  SORT_OPTIONS,
+  STATUS_FILTERS,
+} from '../../components/feed/FeedFilterSheet';
+import { IncidentDetailSheet } from '../../components/feed/IncidentDetailSheet';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
 import { FeedSkeletonList } from '../../components/common/SkeletonLoader';
 import { MamoriLogo } from '../../components/common/MamoriLogo';
 
-const FILTER_OPTIONS: Array<{ key: 'all' | IncidentCategory; label: string }> = [
+const FILTER_OPTIONS: { key: 'all' | IncidentCategory; label: string }[] = [
   { key: 'all', label: 'Semua Laporan' },
   { key: 'bencana', label: 'Risiko K3 & Evakuasi' },
   { key: 'listrik', label: 'Kelistrikan & Lampu' },
@@ -52,29 +58,7 @@ const FILTER_OPTIONS: Array<{ key: 'all' | IncidentCategory; label: string }> = 
   { key: 'kebersihan', label: 'Kebersihan' },
 ];
 
-const SORT_OPTIONS: Array<{
-  key: FeedSortOption;
-  label: string;
-  icon: 'time-outline' | 'trending-up-outline' | 'alert-circle-outline' | 'navigate-outline';
-}> = [
-  { key: 'newest', label: 'Terbaru', icon: 'time-outline' },
-  { key: 'most_confirmed', label: 'Paling Banyak Dikonfirmasi', icon: 'trending-up-outline' },
-  { key: 'highest_severity', label: 'Urgensi Tertinggi', icon: 'alert-circle-outline' },
-  { key: 'nearby', label: 'Terdekat dari Saya', icon: 'navigate-outline' },
-];
-
-const SEVERITY_FILTERS: Array<{ key: 'all' | IncidentSeverity; label: string }> = [
-  { key: 'all', label: 'Semua' },
-  { key: 'tinggi', label: 'Darurat' },
-  { key: 'sedang', label: 'Sedang' },
-  { key: 'rendah', label: 'Rendah' },
-];
-
-const STATUS_FILTERS: Array<{ key: FeedStatusFilter; label: string }> = [
-  { key: 'all', label: 'Semua Status' },
-  { key: 'active', label: 'Belum Selesai' },
-  { key: 'resolved', label: 'Sudah Selesai' },
-];
+const keyExtractor = (item: IncidentItem) => item.id;
 
 /**
  * Tab 1: Lini Masa Sosial-Akademik Mamori (Instagram x Quora)
@@ -86,14 +70,12 @@ export default function FeedScreen() {
     focusTs?: string;
   }>();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const {
     feedMaxWidth,
-    modalMaxWidth,
     isCompactHeight,
     isLandscape,
-    isWideScreen,
     useLandscapePostCard,
     landscapeFeedMaxWidth,
   } = useResponsiveLayout();
@@ -108,16 +90,37 @@ export default function FeedScreen() {
   const refreshIncidents = useMamoriStore((s) => s.refreshIncidents);
   const toggleUpvote = useMamoriStore((s) => s.toggleUpvote);
 
-  const [feedMode, setFeedMode] = useState<FeedSortMode>('for_you');
-  const [sortOption, setSortOption] = useState<FeedSortOption>('newest');
-  const [selectedCategory, setSelectedCategory] = useState<'all' | IncidentCategory>('all');
-  const [severityFilter, setSeverityFilter] = useState<'all' | IncidentSeverity>('all');
-  const [statusFilter, setStatusFilter] = useState<FeedStatusFilter>('all');
-  const [onlyEvacuation, setOnlyEvacuation] = useState<boolean>(false);
-  const [searchOpen, setSearchOpen] = useState<boolean>(false);
-  const [searchText, setSearchText] = useState<string>('');
-  const [isSearching, setIsSearching] = useState<boolean>(false);
-  const [displayedIncidents, setDisplayedIncidents] = useState<IncidentItem[]>(incidents);
+  const userCoords = useMemo(
+    () => (coords ? { latitude: coords.latitude, longitude: coords.longitude } : null),
+    [coords]
+  );
+
+  const {
+    feedMode,
+    selectFeedMode,
+    sortOption,
+    setSortOption,
+    selectedCategory,
+    setSelectedCategory,
+    severityFilter,
+    setSeverityFilter,
+    statusFilter,
+    setStatusFilter,
+    onlyEvacuation,
+    setOnlyEvacuation,
+    searchOpen,
+    searchText,
+    isSearching,
+    displayedIncidents,
+    hasCustomSortOrFilter,
+    hasAnyActiveFilter,
+    urgentCount,
+    resetSortAndAdvancedFilters,
+    resetAllFilters,
+    handleSearchChange,
+    clearSearchQuery,
+    handleToggleSearch,
+  } = useIncidentFeedController({ incidents, userCoords });
 
   const [filterSheetVisible, setFilterSheetVisible] = useState<boolean>(false);
   const [detailIncident, setDetailIncident] = useState<IncidentItem | null>(null);
@@ -130,99 +133,20 @@ export default function FeedScreen() {
   const pendingScrollIdRef = useRef<string | null>(null);
   const lastHandledFocusKeyRef = useRef<string | null>(null);
   const displayedIncidentsRef = useRef<IncidentItem[]>(displayedIncidents);
-  displayedIncidentsRef.current = displayedIncidents;
-  const pipelineRef = useRef<ReturnType<typeof createIncidentSearchPipeline> | null>(null);
+  const scrollRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const pipeline = createIncidentSearchPipeline({ debounceMs: 280 });
-    pipelineRef.current = pipeline;
+    displayedIncidentsRef.current = displayedIncidents;
+  }, [displayedIncidents]);
 
-    const resultsSub = pipeline.results$.subscribe((filtered) => {
-      setDisplayedIncidents(filtered);
-    });
-    const searchingSub = pipeline.isSearching$.subscribe((flag) => {
-      setIsSearching(flag);
-    });
-
+  useEffect(() => {
     return () => {
-      resultsSub.unsubscribe();
-      searchingSub.unsubscribe();
-      pipeline.dispose();
-      pipelineRef.current = null;
+      if (scrollRetryTimerRef.current) {
+        clearTimeout(scrollRetryTimerRef.current);
+        scrollRetryTimerRef.current = null;
+      }
     };
   }, []);
-
-  useEffect(() => {
-    pipelineRef.current?.setIncidents(incidents);
-  }, [incidents]);
-
-  useEffect(() => {
-    pipelineRef.current?.setCategory(selectedCategory);
-  }, [selectedCategory]);
-
-  useEffect(() => {
-    pipelineRef.current?.setSortOption(sortOption);
-    setFeedMode(sortOption === 'nearby' ? 'nearby' : 'for_you');
-  }, [sortOption]);
-
-  useEffect(() => {
-    pipelineRef.current?.setSeverityFilter(severityFilter);
-  }, [severityFilter]);
-
-  useEffect(() => {
-    pipelineRef.current?.setStatusFilter(statusFilter);
-  }, [statusFilter]);
-
-  useEffect(() => {
-    pipelineRef.current?.setOnlyEvacuation(onlyEvacuation);
-  }, [onlyEvacuation]);
-
-  const hasCustomSortOrFilter =
-    sortOption !== 'newest' ||
-    severityFilter !== 'all' ||
-    statusFilter !== 'all' ||
-    onlyEvacuation;
-
-  const hasAnyActiveFilter = selectedCategory !== 'all' || hasCustomSortOrFilter;
-
-  const resetAllFilters = useCallback(() => {
-    setSelectedCategory('all');
-    setSortOption('newest');
-    setSeverityFilter('all');
-    setStatusFilter('all');
-    setOnlyEvacuation(false);
-    setFeedMode('for_you');
-  }, []);
-
-  useEffect(() => {
-    pipelineRef.current?.setUserCoords(
-      coords ? { latitude: coords.latitude, longitude: coords.longitude } : null
-    );
-  }, [coords]);
-
-  const handleSearchChange = useCallback((text: string) => {
-    setSearchText(text);
-    pipelineRef.current?.setQuery(text);
-  }, []);
-
-  const handleToggleSearch = useCallback(() => {
-    setSearchOpen((prev) => {
-      const next = !prev;
-      if (!next) {
-        setSearchText('');
-        pipelineRef.current?.setQuery('');
-      }
-      return next;
-    });
-  }, []);
-
-  const urgentCount = useMemo(
-    () =>
-      incidents.filter(
-        (item) => item.evacuationBarrier && item.status !== 'selesai'
-      ).length,
-    [incidents]
-  );
 
   const handleUpvote = useCallback(
     (incidentId: string) => {
@@ -251,10 +175,9 @@ export default function FeedScreen() {
     );
     if (!isCurrentlyVisible) {
       resetAllFilters();
-      setSearchText('');
-      pipelineRef.current?.setQuery('');
+      clearSearchQuery();
     }
-  }, [targetIncidentId, focusTs, incidents, resetAllFilters]);
+  }, [targetIncidentId, focusTs, incidents, resetAllFilters, clearSearchQuery]);
 
   useEffect(() => {
     const pendingId = pendingScrollIdRef.current;
@@ -264,9 +187,9 @@ export default function FeedScreen() {
     if (index === -1) return;
 
     pendingScrollIdRef.current = null;
-    setHighlightedIncidentId(pendingId);
 
     const scrollTimer = setTimeout(() => {
+      setHighlightedIncidentId(pendingId);
       flatListRef.current?.scrollToIndex({
         index,
         animated: true,
@@ -294,11 +217,23 @@ export default function FeedScreen() {
     [router]
   );
 
+  const handleCloseFilterSheet = useCallback(() => {
+    setFilterSheetVisible(false);
+  }, []);
+
+  const handleCloseDetailSheet = useCallback(() => {
+    setDetailIncident(null);
+  }, []);
+
+  const handleCloseAuthSheet = useCallback(() => {
+    setAuthSheetVisible(false);
+  }, []);
+
   const renderItem = useCallback(
     ({ item }: { item: IncidentItem }) => {
-      const rawDistance = getDistanceTo(item.coordinates);
-      const campusDistance =
-        rawDistance != null && rawDistance <= 2000 ? rawDistance : null;
+      const campusDistance = quantizeCampusDistanceMeters(
+        getDistanceTo(item.coordinates)
+      );
       const isUpvoted = Boolean(upvotedIds[item.id]);
 
       return (
@@ -314,6 +249,11 @@ export default function FeedScreen() {
       );
     },
     [getDistanceTo, upvotedIds, highlightedIncidentId, handleUpvote, handleOpenMap]
+  );
+
+  const detailDistanceMeters = useMemo(
+    () => (detailIncident ? getDistanceTo(detailIncident.coordinates) : null),
+    [detailIncident, getDistanceTo]
   );
 
   const feedHeaderChrome = (
@@ -422,7 +362,7 @@ export default function FeedScreen() {
             const iconName =
               opt.key === 'all'
                 ? 'apps-outline'
-                : (CATEGORY_METADATA[opt.key].icon as any);
+                : (CATEGORY_METADATA[opt.key].icon as React.ComponentProps<typeof Ionicons>['name']);
             const shortTitle =
               opt.key === 'all' ? 'Semua' : CATEGORY_METADATA[opt.key].label;
             return (
@@ -521,16 +461,24 @@ export default function FeedScreen() {
         <FlatList
           ref={flatListRef}
           data={displayedIncidents}
-          keyExtractor={(item) => item.id}
+          keyExtractor={keyExtractor}
           renderItem={renderItem}
           ListHeaderComponent={isCompactHeight ? feedHeaderChrome : undefined}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.feedContent}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={FEED_FLATLIST_PERF_CONFIG.initialNumToRender}
+          maxToRenderPerBatch={FEED_FLATLIST_PERF_CONFIG.maxToRenderPerBatch}
+          windowSize={FEED_FLATLIST_PERF_CONFIG.windowSize}
+          updateCellsBatchingPeriod={FEED_FLATLIST_PERF_CONFIG.updateCellsBatchingPeriod}
+          removeClippedSubviews={Platform.OS === 'android'}
           onScrollToIndexFailed={(info) => {
             const offset = info.averageItemLength * info.index;
             flatListRef.current?.scrollToOffset({ offset, animated: false });
-            setTimeout(() => {
+            if (scrollRetryTimerRef.current) {
+              clearTimeout(scrollRetryTimerRef.current);
+            }
+            scrollRetryTimerRef.current = setTimeout(() => {
               flatListRef.current?.scrollToIndex({
                 index: info.index,
                 animated: true,
@@ -582,252 +530,27 @@ export default function FeedScreen() {
         />
       )}
 
-      <Modal
+      <FeedFilterSheet
         visible={filterSheetVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFilterSheetVisible(false)}
-      >
-        <View style={styles.sheetOverlay}>
-          <Pressable
-            style={styles.sheetBackdrop}
-            onPress={() => setFilterSheetVisible(false)}
-          />
-          <View
-            style={[
-              styles.sheetCard,
-              {
-                paddingBottom: Math.max(insets.bottom, 20),
-                maxWidth: modalMaxWidth,
-                width: '100%',
-                alignSelf: 'center',
-              },
-            ]}
-          >
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetHeaderRow}>
-              <Text style={styles.sheetTitle}>Urutkan & Saring Laporan</Text>
-              {hasCustomSortOrFilter && (
-                <Pressable
-                  onPress={() => {
-                    setSortOption('newest');
-                    setSeverityFilter('all');
-                    setStatusFilter('all');
-                    setOnlyEvacuation(false);
-                  }}
-                >
-                  <Text style={styles.resetFilterText}>Atur Ulang</Text>
-                </Pressable>
-              )}
-            </View>
+        sortOption={sortOption}
+        severityFilter={severityFilter}
+        statusFilter={statusFilter}
+        onlyEvacuation={onlyEvacuation}
+        hasCustomSortOrFilter={hasCustomSortOrFilter}
+        onClose={handleCloseFilterSheet}
+        onSelectSort={setSortOption}
+        onSelectSeverity={setSeverityFilter}
+        onSelectStatus={setStatusFilter}
+        onToggleEvacuation={setOnlyEvacuation}
+        onReset={resetSortAndAdvancedFilters}
+      />
 
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.sheetSectionLabel}>Urutkan Berdasarkan</Text>
-              {SORT_OPTIONS.map((opt) => {
-                const active = sortOption === opt.key;
-                return (
-                  <Pressable
-                    key={opt.key}
-                    style={styles.filterOptionRow}
-                    onPress={() => setSortOption(opt.key)}
-                  >
-                    <View style={styles.filterOptionLeft}>
-                      <Ionicons
-                        name={opt.icon}
-                        size={18}
-                        color={active ? colors.verified : colors.textMuted}
-                      />
-                      <Text
-                        style={[
-                          styles.filterOptionLabel,
-                          active && styles.filterOptionLabelActive,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </View>
-                    {active && (
-                      <Ionicons name="checkmark" size={18} color={colors.verified} />
-                    )}
-                  </Pressable>
-                );
-              })}
-
-              <Text style={styles.sheetSectionLabel}>Tingkat Urgensi</Text>
-              <View style={styles.filterChipsRow}>
-                {SEVERITY_FILTERS.map((opt) => {
-                  const active = severityFilter === opt.key;
-                  return (
-                    <Pressable
-                      key={opt.key}
-                      onPress={() => setSeverityFilter(opt.key)}
-                      style={[
-                        styles.filterChip,
-                        active && styles.filterChipActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          active && styles.filterChipTextActive,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.sheetSectionLabel}>Status Penanganan</Text>
-              <View style={styles.filterChipsRow}>
-                {STATUS_FILTERS.map((opt) => {
-                  const active = statusFilter === opt.key;
-                  return (
-                    <Pressable
-                      key={opt.key}
-                      onPress={() => setStatusFilter(opt.key)}
-                      style={[
-                        styles.filterChip,
-                        active && styles.filterChipActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          active && styles.filterChipTextActive,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <View style={styles.evacFilterRow}>
-                <Text style={styles.filterOptionLabel}>
-                  Hanya Penghalang Jalur Evakuasi
-                </Text>
-                <Switch
-                  value={onlyEvacuation}
-                  onValueChange={setOnlyEvacuation}
-                  trackColor={{ false: colors.border, true: colors.danger }}
-                  thumbColor={colors.textOnAccent}
-                />
-              </View>
-            </ScrollView>
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.applySheetBtn,
-                pressed && styles.pressed,
-              ]}
-              onPress={() => setFilterSheetVisible(false)}
-            >
-              <Text style={styles.applySheetBtnText}>Terapkan</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        visible={detailIncident !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setDetailIncident(null)}
-      >
-        <View style={styles.sheetOverlay}>
-          <Pressable
-            style={styles.sheetBackdrop}
-            onPress={() => setDetailIncident(null)}
-          />
-          {detailIncident && (
-            <View
-              style={[
-                styles.detailSheetCard,
-                {
-                  paddingBottom: Math.max(insets.bottom, 20),
-                  maxWidth: modalMaxWidth,
-                  width: '100%',
-                  alignSelf: 'center',
-                },
-              ]}
-            >
-              <View style={styles.sheetHandle} />
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={styles.detailMetaRow}>
-                  <Text style={styles.detailCategory}>
-                    {CATEGORY_METADATA[detailIncident.category].label} •{' '}
-                    {detailIncident.locationLabel || 'UMM Kampus 3'}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.detailStatusText,
-                      {
-                        color: resolveBadgePalette(
-                          STATUS_METADATA[detailIncident.status],
-                          isDark
-                        ).color,
-                      },
-                    ]}
-                  >
-                    {STATUS_METADATA[detailIncident.status].label}
-                  </Text>
-                </View>
-
-                <Text style={styles.detailTitle}>{detailIncident.title}</Text>
-                <Text style={styles.detailBody}>{detailIncident.description}</Text>
-
-                <View style={styles.detailStatsBox}>
-                  <View style={styles.detailStatItem}>
-                    <Text style={styles.detailStatLabel}>Pelapor</Text>
-                    <Text style={styles.detailStatValue}>
-                      {detailIncident.reporterName}
-                    </Text>
-                  </View>
-                  <View style={styles.detailStatItem}>
-                    <Text style={styles.detailStatLabel}>Jarak</Text>
-                    <Text style={styles.detailStatValue}>
-                      {formatDistance(getDistanceTo(detailIncident.coordinates))}
-                    </Text>
-                  </View>
-                  <View style={styles.detailStatItem}>
-                    <Text style={styles.detailStatLabel}>Dukungan</Text>
-                    <Text style={styles.detailStatValue}>
-                      {detailIncident.confirmationsCount} warga
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.detailActionsRow}>
-                  <Pressable
-                    style={styles.detailSecondaryBtn}
-                    onPress={() => setDetailIncident(null)}
-                  >
-                    <Text style={styles.detailSecondaryText}>Tutup</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.detailPrimaryBtn}
-                    onPress={() => {
-                      const target = detailIncident;
-                      setDetailIncident(null);
-                      handleOpenMap(target);
-                    }}
-                  >
-                    <Ionicons
-                      name="location-outline"
-                      size={16}
-                      color={colors.textInverse}
-                    />
-                    <Text style={styles.detailPrimaryText}>Buka Titik Peta</Text>
-                  </Pressable>
-                </View>
-              </ScrollView>
-            </View>
-          )}
-        </View>
-      </Modal>
+      <IncidentDetailSheet
+        incident={detailIncident}
+        distanceMeters={detailDistanceMeters}
+        onClose={handleCloseDetailSheet}
+        onOpenMap={handleOpenMap}
+      />
 
       {/* Switcher Untuk Anda / Terdekat - vertikal menempel di sisi kanan, tengah layar */}
       <View style={styles.thumbModeDock}>
@@ -840,10 +563,7 @@ export default function FeedScreen() {
             styles.thumbModeBtn,
             feedMode === 'for_you' && styles.thumbModeBtnActive,
           ]}
-          onPress={() => {
-            setFeedMode('for_you');
-            if (sortOption === 'nearby') setSortOption('newest');
-          }}
+          onPress={() => selectFeedMode('for_you')}
         >
           <Ionicons
             name={feedMode === 'for_you' ? 'sparkles' : 'sparkles-outline'}
@@ -871,10 +591,7 @@ export default function FeedScreen() {
             styles.thumbModeBtn,
             feedMode === 'nearby' && styles.thumbModeBtnActive,
           ]}
-          onPress={() => {
-            setFeedMode('nearby');
-            setSortOption('nearby');
-          }}
+          onPress={() => selectFeedMode('nearby')}
         >
           <Ionicons
             name={feedMode === 'nearby' ? 'navigate' : 'navigate-outline'}
@@ -894,7 +611,7 @@ export default function FeedScreen() {
 
       <AuthSheet
         visible={authSheetVisible}
-        onClose={() => setAuthSheetVisible(false)}
+        onClose={handleCloseAuthSheet}
         title="Masuk untuk Konfirmasi"
         subtitle="Konfirmasi 'Masih ada' memerlukan akun sivitas UMM agar prioritas penanganan tercatat valid."
       />

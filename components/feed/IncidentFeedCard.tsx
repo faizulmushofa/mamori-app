@@ -1,8 +1,9 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { View, Text, Pressable, Image, StyleSheet, Share } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -18,6 +19,7 @@ import {
 } from '../../lib/constants/incident.constants';
 import type { IncidentItem } from '../../lib/types/incident.types';
 import { formatDistance } from '../../lib/actions/geo.actions';
+import { areIncidentFeedCardPropsEqual } from '../../lib/actions/performance.actions';
 
 interface IncidentFeedCardProps {
   incident: IncidentItem;
@@ -70,14 +72,22 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
   const [photoFailed, setPhotoFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
+  useEffect(() => {
+    return () => {
+      cancelAnimation(upvoteScale);
+    };
+  }, [upvoteScale]);
+
   const upvoteAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: upvoteScale.value }],
   }));
 
   const handleUpvotePress = () => {
-    upvoteScale.value = withSequence(
-      withSpring(1.18, { damping: 10, stiffness: 340 }),
-      withSpring(1, { damping: 14, stiffness: 260 })
+    upvoteScale.set(
+      withSequence(
+        withSpring(1.18, { damping: 10, stiffness: 340 }),
+        withSpring(1, { damping: 14, stiffness: 260 })
+      )
     );
     onUpvote(incident.id);
   };
@@ -414,4 +424,4 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
       </Pressable>
     </View>
   );
-});
+}, areIncidentFeedCardPropsEqual);
