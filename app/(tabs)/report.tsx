@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   useCameraPermissions,
   type CameraType,
@@ -14,6 +15,7 @@ import {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../../hooks/useTheme';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
 import { useAuth } from '../../hooks/useAuth';
@@ -33,6 +35,7 @@ import {
 } from '../../lib/constants/report.constants';
 import type {
   IncidentCategory,
+  IncidentPhotoType,
   IncidentSeverity,
 } from '../../lib/types/incident.types';
 import { AuthSheet } from '../../components/auth/AuthSheet';
@@ -46,23 +49,31 @@ import {
 } from '../../components/report/ReportComposerHeader';
 import { ReportCaptionInputs } from '../../components/report/ReportCaptionInputs';
 import {
-  EvacuationBarrierRow,
   ReportCategoryChips,
   ReportSeveritySelector,
 } from '../../components/report/ReportFieldSections';
 import { ReportComposerFooter } from '../../components/report/ReportComposerFooter';
 
 type ComposerStep = 'camera' | 'compose';
+const MAX_LOCAL_PHOTOS = 5;
 
 /**
- * Tab 3 (+): Live Camera & Komposer Postingan Laporan Bergaya Instagram.
- *
- * Layar ini hanya mengorkestrasi state & alur; tata letak kamera, formulir,
- * dan komponen berulang berada di `components/report/*`.
+ * Tab 3 (+): Live Camera & Komposer Postingan Laporan Multi-Foto / Bukti Selesai.
  */
 export default function ReportScreen() {
   const router = useRouter();
+  const {
+    targetIncidentId,
+    targetIncidentTitle,
+    photoMode,
+  } = useLocalSearchParams<{
+    targetIncidentId?: string;
+    targetIncidentTitle?: string;
+    photoMode?: IncidentPhotoType;
+  }>();
+
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const layout = useResponsiveLayout();
   const { coords } = useLocationTracking();
   const { user, profile, isAuthenticated } = useAuth();
@@ -71,6 +82,7 @@ export default function ReportScreen() {
   const incidents = useMamoriStore((s) => s.incidents);
   const isOnline = useMamoriStore((s) => s.isOnline);
   const addOrPublishIncident = useMamoriStore((s) => s.addOrPublishIncident);
+  const addPhotoToIncident = useMamoriStore((s) => s.addPhotoToIncident);
   const reloadDrafts = useMamoriStore((s) => s.reloadDrafts);
 
   const cameraRef = useRef<CameraView | null>(null);
@@ -88,15 +100,18 @@ export default function ReportScreen() {
   const [isScreenFocused, setIsScreenFocused] = useState(true);
   const [isCapturing, setIsCapturing] = useState(false);
 
-  const [capturedPhotoUri, setCapturedPhotoUri] = useState<string | null>(null);
+  const [capturedPhotoUris, setCapturedPhotoUris] = useState<string[]>([]);
   const [photoTimestamp, setPhotoTimestamp] = useState('');
   const [category, setCategory] = useState<IncidentCategory>('fasilitas');
   const [severity, setSeverity] = useState<IncidentSeverity>('sedang');
-  const [evacuationBarrier, setEvacuationBarrier] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [authSheetVisible, setAuthSheetVisible] = useState(false);
   const [useCampusSimulation, setUseCampusSimulation] = useState(false);
+
+  const isAttachMode = Boolean(targetIncidentId);
+  const effectivePhotoMode: IncidentPhotoType =
+    photoMode === 'resolution' ? 'resolution' : 'evidence';
 
   const { effectiveCoords, detectedCampus, isSimulated } = useCampusDetection(
     coords,
@@ -119,22 +134,24 @@ export default function ReportScreen() {
 
   const resetComposer = useCallback(() => {
     setStep('camera');
-    setCapturedPhotoUri(null);
+    setCapturedPhotoUris([]);
     setTitle('');
     setDescription('');
   }, []);
 
-  const { isSubmitting, submitReport, saveOfflineDraft } = useReportSubmission({
-    isAuthenticated,
-    isOnline,
-    detectedCampus,
-    userId: user?.id,
-    userName: profile?.name,
-    onRequireAuth: () => setAuthSheetVisible(true),
-    onResetComposer: resetComposer,
-    reloadDrafts,
-    publishIncident: addOrPublishIncident,
-  });
+  const { isSubmitting, submitReport, saveOfflineDraft, submitAttachedPhotos } =
+    useReportSubmission({
+      isAuthenticated,
+      isOnline,
+      detectedCampus,
+      userId: user?.id,
+      userName: profile?.name,
+      onRequireAuth: () => setAuthSheetVisible(true),
+      onResetComposer: resetComposer,
+      reloadDrafts,
+      publishIncident: addOrPublishIncident,
+      attachPhotoToIncident: addPhotoToIncident,
+    });
 
   useFocusEffect(
     useCallback(() => {
@@ -169,27 +186,44 @@ export default function ReportScreen() {
         const photo = await cameraRef.current.takePictureAsync({
           quality: 0.78,
         });
-        setCapturedPhotoUri(photo?.uri ?? null);
-      } else {
-        setCapturedPhotoUri(null);
+        if (photo?.uri) {
+          setCapturedPhotoUris((prev) =>
+            prev.length < MAX_LOCAL_PHOTOS ? [...prev, photo.uri] : prev
+          );
+        }
       }
     } catch {
-      setCapturedPhotoUri(null);
+      // Tetap lanjut ke komposer
     } finally {
       setIsCapturing(false);
       setStep('compose');
     }
   };
 
+  const primaryPhotoUri = capturedPhotoUris[0] ?? null;
+
   const draftPayload: ReportDraftPayload = {
     title,
     description,
     category,
     severity,
-    blocksEvacuation: evacuationBarrier,
-    photoUri: capturedPhotoUri,
+    photoUri: primaryPhotoUri,
+    photoUris: capturedPhotoUris,
     photoCapturedAt: photoTimestamp,
     coords: effectiveCoords,
+  };
+
+  const handleComposerSubmit = () => {
+    if (isAttachMode && targetIncidentId) {
+      void submitAttachedPhotos({
+        incidentId: targetIncidentId,
+        photoUris: capturedPhotoUris,
+        photoType: effectivePhotoMode,
+        caption: description || title,
+      });
+      return;
+    }
+    void submitReport(draftPayload);
   };
 
   if (step === 'camera') {
@@ -210,7 +244,7 @@ export default function ReportScreen() {
         cameraZoom={cameraZoom}
         showGrid={showGrid}
         isCapturing={isCapturing}
-        capturedPhotoUri={capturedPhotoUri}
+        capturedPhotoUri={primaryPhotoUri}
         coords={effectiveCoords}
         campusLabel={
           detectedCampus
@@ -252,16 +286,52 @@ export default function ReportScreen() {
         compact={layout.useSplitComposer}
       />
       <ReportMediaPreview
-        photoUri={capturedPhotoUri}
+        photoUri={primaryPhotoUri}
+        photoUris={capturedPhotoUris}
+        maxPhotos={MAX_LOCAL_PHOTOS}
         coords={effectiveCoords}
         maxHeight={layout.heroMediaMaxHeight}
         compact={layout.useSplitComposer}
         onPress={() => setStep('camera')}
+        onAddPhoto={() => setStep('camera')}
+        onRemovePhoto={(idx) =>
+          setCapturedPhotoUris((prev) => prev.filter((_, i) => i !== idx))
+        }
       />
     </>
   );
 
-  const formNode = (
+  const formNode = isAttachMode ? (
+    <View style={{ paddingHorizontal: layout.useSplitComposer ? 0 : 16, paddingTop: 12, gap: 12 }}>
+      <View
+        style={{
+          padding: 12,
+          borderRadius: 12,
+          backgroundColor: colors.surfaceSubtle,
+          borderWidth: 1,
+          borderColor: colors.border,
+          gap: 4,
+        }}
+      >
+        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.verified }}>
+          {effectivePhotoMode === 'resolution'
+            ? 'UNGGAH BUKTI SUDAH SELESAI'
+            : 'GABUNG BUKTI FOTO KE LAPORAN'}
+        </Text>
+        <Text style={{ fontSize: 14, color: colors.textMain }}>
+          {targetIncidentTitle || 'Laporan Kampus'}
+        </Text>
+      </View>
+
+      <ReportCaptionInputs
+        title={title}
+        description={description}
+        onTitleChange={setTitle}
+        onDescriptionChange={setDescription}
+        compact={layout.useSplitComposer}
+      />
+    </View>
+  ) : (
     <>
       <ReportCaptionInputs
         title={title}
@@ -293,10 +363,6 @@ export default function ReportScreen() {
 
       <ReportCategoryChips value={category} onChange={setCategory} />
       <ReportSeveritySelector value={severity} onChange={setSeverity} />
-      <EvacuationBarrierRow
-        value={evacuationBarrier}
-        onChange={setEvacuationBarrier}
-      />
     </>
   );
 
@@ -305,7 +371,7 @@ export default function ReportScreen() {
       isOnline={isOnline}
       isSubmitting={isSubmitting}
       onSaveDraft={() => saveOfflineDraft(draftPayload)}
-      onSubmit={() => submitReport(draftPayload)}
+      onSubmit={handleComposerSubmit}
     />
   );
 
@@ -316,7 +382,7 @@ export default function ReportScreen() {
       isOnline={isOnline}
       isSubmitting={isSubmitting}
       onBack={() => setStep('camera')}
-      onSubmit={() => submitReport(draftPayload)}
+      onSubmit={handleComposerSubmit}
       mediaNode={mediaNode}
       formNode={formNode}
       footerNode={footerNode}

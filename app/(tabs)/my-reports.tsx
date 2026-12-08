@@ -7,6 +7,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
@@ -30,6 +31,7 @@ const extractDraftKey = (item: ReportDraft) => item.id;
  * Tab 4: Aktivitas Laporan Saya & Antrean Draf Offline Terhubung ke Zustand Store
  */
 export default function MyReportsScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -118,11 +120,25 @@ export default function MyReportsScreen() {
 
   const isSyncing = syncBanner.status === 'syncing';
 
+  const handleOpenPost = useCallback(
+    (incidentId: string) => {
+      router.push({
+        pathname: '/(tabs)',
+        params: { incidentId, focusTs: String(Date.now()) },
+      });
+    },
+    [router]
+  );
+
   const renderSubmittedItem = useCallback(
     ({ item }: { item: IncidentItem }) => (
-      <SubmittedReportCard item={item} maxWidth={feedMaxWidth} />
+      <SubmittedReportCard
+        item={item}
+        maxWidth={feedMaxWidth}
+        onPress={handleOpenPost}
+      />
     ),
-    [feedMaxWidth]
+    [feedMaxWidth, handleOpenPost]
   );
 
   const renderDraftItem = useCallback(

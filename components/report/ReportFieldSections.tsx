@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { createStyles } from '../../styles/report.style';
@@ -112,40 +112,6 @@ export const ReportSeveritySelector = memo<ReportSeveritySelectorProps>(
               </Pressable>
             );
           })}
-        </View>
-      </View>
-    );
-  }
-);
-
-interface EvacuationBarrierRowProps {
-  value: boolean;
-  onChange: (value: boolean) => void;
-}
-
-/** Sakelar penanda masalah yang menghalangi jalur evakuasi. */
-export const EvacuationBarrierRow = memo<EvacuationBarrierRowProps>(
-  function EvacuationBarrierRow({ value, onChange }) {
-    const { colors } = useTheme();
-    const styles = useThemedStyles(createStyles);
-
-    return (
-      <View style={styles.formSection}>
-        <View style={styles.inlineRow}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={styles.rowLabel}>Menghalangi Jalur Evakuasi</Text>
-            <Text style={styles.rowSublabel}>
-              Aktifkan jika masalah menutup tangga darurat, pintu keluar, atau
-              akses disabilitas
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel="Menghalangi jalur evakuasi"
-            value={value}
-            onValueChange={onChange}
-            trackColor={{ false: colors.border, true: colors.danger }}
-            thumbColor={colors.textOnAccent}
-          />
         </View>
       </View>
     );

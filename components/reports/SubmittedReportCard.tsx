@@ -1,5 +1,5 @@
 import React, { memo, useState } from 'react';
-import { View, Text, Image } from 'react-native';
+import { View, Text, Image, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { createStyles } from '../../styles/my-reports.style';
@@ -13,7 +13,6 @@ import type { IncidentItem, IncidentStatus } from '../../lib/types/incident.type
 const TIMELINE_STEPS: readonly IncidentStatus[] = [
   'dilaporkan',
   'terverifikasi',
-  'diteruskan',
   'dikerjakan',
   'selesai',
 ];
@@ -21,10 +20,11 @@ const TIMELINE_STEPS: readonly IncidentStatus[] = [
 export interface SubmittedReportCardProps {
   item: IncidentItem;
   maxWidth: number;
+  onPress?: (incidentId: string) => void;
 }
 
 export const SubmittedReportCard = memo<SubmittedReportCardProps>(
-  function SubmittedReportCard({ item, maxWidth }) {
+  function SubmittedReportCard({ item, maxWidth, onPress }) {
     const { colors, isDark } = useTheme();
     const styles = useThemedStyles(createStyles);
     const [thumbFailed, setThumbFailed] = useState(false);
@@ -33,8 +33,44 @@ export const SubmittedReportCard = memo<SubmittedReportCardProps>(
     const statusPalette = resolveBadgePalette(statusMeta, isDark);
     const catMeta = CATEGORY_METADATA[item.category];
 
+    const verifyTarget = Math.max(1, item.verifyTarget ?? 3);
+    const resolveTarget = Math.max(1, item.resolveTarget ?? 2);
+    const resolveVotes = item.resolveVotesCount ?? 0;
+
+    let progressRatio = 1;
+    let progressText = 'Laporan telah selesai ditangani';
+    let progressAccent = colors.success;
+    let isAlmostComplete = false;
+
+    if (item.status === 'dilaporkan') {
+      progressRatio = Math.min(1, item.confirmationsCount / verifyTarget);
+      const remaining = Math.max(0, verifyTarget - item.confirmationsCount);
+      isAlmostComplete = remaining === 1;
+      progressText =
+        remaining === 1
+          ? `Menuju Terverifikasi: ${item.confirmationsCount}/${verifyTarget} suara "Masih ada" · Butuh 1 lagi!`
+          : `Menuju Terverifikasi: ${item.confirmationsCount}/${verifyTarget} suara "Masih ada"`;
+      progressAccent = colors.primary;
+    } else if (item.status !== 'selesai' && item.status !== 'ditolak') {
+      progressRatio = Math.min(1, resolveVotes / resolveTarget);
+      const remaining = Math.max(0, resolveTarget - resolveVotes);
+      isAlmostComplete = remaining <= 1 && Boolean(item.hasResolutionPhoto);
+      const photoNote = item.hasResolutionPhoto
+        ? 'foto bukti ✓'
+        : 'belum ada foto selesai';
+      progressText = `Menuju Selesai: ${resolveVotes}/${resolveTarget} suara "Sudah beres" · ${photoNote}`;
+      progressAccent = colors.verified;
+    } else if (item.status === 'ditolak') {
+      progressRatio = 1;
+      progressText = 'Laporan ditutup / tidak valid';
+      progressAccent = colors.danger;
+    }
+
     return (
-      <View
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Buka postingan ${item.title}`}
+        onPress={() => onPress?.(item.id)}
         style={[
           styles.itemRow,
           { maxWidth, width: '100%', alignSelf: 'center' },
@@ -105,6 +141,34 @@ export const SubmittedReportCard = memo<SubmittedReportCardProps>(
           })}
         </View>
 
+        <View style={{ marginTop: 8, gap: 5 }}>
+          <View
+            style={{
+              height: 4,
+              borderRadius: 999,
+              backgroundColor: colors.surfaceSubtle,
+              overflow: 'hidden',
+            }}
+          >
+            <View
+              style={{
+                width: `${Math.round(progressRatio * 100)}%`,
+                height: '100%',
+                backgroundColor: progressAccent,
+              }}
+            />
+          </View>
+          <Text
+            style={{
+              fontSize: 11.5,
+              color: isAlmostComplete ? colors.success : colors.textMuted,
+              fontWeight: isAlmostComplete ? '600' : '400',
+            }}
+          >
+            {progressText}
+          </Text>
+        </View>
+
         <View style={styles.itemFooter}>
           <Text style={styles.footerMeta}>
             {new Date(item.createdAt).toLocaleDateString('id-ID', {
@@ -113,10 +177,10 @@ export const SubmittedReportCard = memo<SubmittedReportCardProps>(
             })}
           </Text>
           <Text style={styles.footerMetaStrong}>
-            ▲ {item.confirmationsCount} konfirmasi
+            ▲ {item.confirmationsCount} konfirmasi · {(item.photos?.length ?? (item.photoUrl ? 1 : 0))} foto
           </Text>
         </View>
-      </View>
+      </Pressable>
     );
   }
 );

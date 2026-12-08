@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { createStyles } from '../../styles/report.style';
@@ -53,69 +53,152 @@ export const ReportAuthorBanner: React.FC<ReportAuthorBannerProps> = ({
 
 interface ReportMediaPreviewProps {
   photoUri: string | null;
+  photoUris?: string[];
+  maxPhotos?: number;
   coords: Coordinates | null;
   maxHeight: number;
   /** Mode split memakai lebar penuh tanpa margin. */
   compact?: boolean;
   onPress: () => void;
+  onAddPhoto?: () => void;
+  onRemovePhoto?: (index: number) => void;
 }
 
-/** Pratinjau foto bukti (atau ajakan memotret) + pil GPS terkunci. */
+/** Pratinjau foto bukti (mendukung multi-foto) + pil GPS terkunci. */
 export const ReportMediaPreview: React.FC<ReportMediaPreviewProps> = ({
   photoUri,
+  photoUris = [],
+  maxPhotos = 5,
   coords,
   maxHeight,
   compact = false,
   onPress,
+  onAddPhoto,
+  onRemovePhoto,
 }) => {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Buka kamera untuk mengambil atau mengulang foto bukti"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.heroMediaFrame,
-        compact ? { marginHorizontal: 0, width: '100%' } : { maxHeight },
-        pressed && styles.pressed,
-      ]}
-    >
-      {photoUri ? (
-        <>
-          <Image source={{ uri: photoUri }} style={styles.heroMediaImage} resizeMode="cover" />
-          <View style={styles.retakeFloatingPill}>
-            <Ionicons
-              name="camera-outline"
-              size={13}
-              color={colors.textOnAccent}
-            />
-            <Text style={styles.retakeFloatingText}>Foto Ulang</Text>
-          </View>
-          <View style={styles.heroGpsPill}>
-            <Ionicons
-              name="location-outline"
-              size={12}
-              color={colors.textOnAccent}
-            />
-            <Text style={styles.heroGpsText}>
-              {coords
-                ? `GPS Terkunci • ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
-                : 'Mencari GPS...'}
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Buka kamera untuk mengambil atau mengulang foto bukti"
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.heroMediaFrame,
+          compact ? { marginHorizontal: 0, width: '100%' } : { maxHeight },
+          pressed && styles.pressed,
+        ]}
+      >
+        {photoUri ? (
+          <>
+            <Image source={{ uri: photoUri }} style={styles.heroMediaImage} resizeMode="cover" />
+            <View style={styles.retakeFloatingPill}>
+              <Ionicons
+                name="camera-outline"
+                size={13}
+                color={colors.textOnAccent}
+              />
+              <Text style={styles.retakeFloatingText}>
+                {photoUris.length > 1 ? `${photoUris.length} Foto` : 'Foto Ulang'}
+              </Text>
+            </View>
+            <View style={styles.heroGpsPill}>
+              <Ionicons
+                name="location-outline"
+                size={12}
+                color={colors.textOnAccent}
+              />
+              <Text style={styles.heroGpsText}>
+                {coords
+                  ? `GPS Terkunci • ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+                  : 'Mencari GPS...'}
+              </Text>
+            </View>
+          </>
+        ) : (
+          <View style={styles.heroNoPhotoBox}>
+            <Ionicons name="camera-outline" size={32} color={colors.textLight} />
+            <Text style={styles.heroNoPhotoTitle}>Ambil Foto Bukti</Text>
+            <Text style={styles.heroNoPhotoSub}>
+              Ketuk untuk memotret langsung kondisi di lokasi kejadian.
             </Text>
           </View>
-        </>
-      ) : (
-        <View style={styles.heroNoPhotoBox}>
-          <Ionicons name="camera-outline" size={32} color={colors.textLight} />
-          <Text style={styles.heroNoPhotoTitle}>Ambil Foto Bukti</Text>
-          <Text style={styles.heroNoPhotoSub}>
-            Ketuk untuk memotret langsung kondisi di lokasi kejadian.
-          </Text>
-        </View>
+        )}
+      </Pressable>
+
+      {photoUris.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: compact ? 0 : 16,
+            paddingTop: 10,
+            gap: 8,
+            alignItems: 'center',
+          }}
+        >
+          {photoUris.map((uri, idx) => (
+            <View key={`${uri}-${idx}`} style={{ position: 'relative' }}>
+              <Image
+                source={{ uri }}
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 10,
+                  backgroundColor: colors.surfaceSubtle,
+                }}
+              />
+              {onRemovePhoto && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Hapus foto ke-${idx + 1}`}
+                  onPress={() => onRemovePhoto(idx)}
+                  style={{
+                    position: 'absolute',
+                    top: -6,
+                    right: -6,
+                    width: 20,
+                    height: 20,
+                    borderRadius: 10,
+                    backgroundColor: colors.textMain,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name="close" size={12} color={colors.textInverse} />
+                </Pressable>
+              )}
+            </View>
+          ))}
+
+          {onAddPhoto && photoUris.length < maxPhotos && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tambah foto bukti lainnya"
+              onPress={onAddPhoto}
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderStyle: 'dashed',
+                borderColor: colors.border,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 2,
+              }}
+            >
+              <Ionicons name="add" size={18} color={colors.textMain} />
+              <Text style={{ fontSize: 10, color: colors.textMuted }}>
+                {photoUris.length}/{maxPhotos}
+              </Text>
+            </Pressable>
+          )}
+        </ScrollView>
       )}
-    </Pressable>
+    </View>
   );
 };
 

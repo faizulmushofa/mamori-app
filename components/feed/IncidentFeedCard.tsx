@@ -1,5 +1,13 @@
 import React, { memo, useEffect, useState } from 'react';
-import { View, Text, Pressable, Image, StyleSheet, Share } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  Image,
+  StyleSheet,
+  Share,
+  ScrollView,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
@@ -17,7 +25,7 @@ import {
   STATUS_METADATA,
   resolveBadgePalette,
 } from '../../lib/constants/incident.constants';
-import type { IncidentItem } from '../../lib/types/incident.types';
+import type { IncidentItem, IncidentVoteType } from '../../lib/types/incident.types';
 import { formatDistance } from '../../lib/actions/geo.actions';
 import { areIncidentFeedCardPropsEqual } from '../../lib/actions/performance.actions';
 
@@ -25,10 +33,13 @@ interface IncidentFeedCardProps {
   incident: IncidentItem;
   distanceMeters: number | null;
   hasUpvoted?: boolean;
+  hasResolvedVote?: boolean;
   isHighlighted?: boolean;
-  onUpvote: (incidentId: string) => void;
+  onUpvote: (incidentId: string, voteType?: IncidentVoteType) => void;
   onOpenMap: (incident: IncidentItem) => void;
   onPressDetails?: (incident: IncidentItem) => void;
+  onPressAuthor?: (userId: string) => void;
+  onAddPhoto?: (incident: IncidentItem, mode: 'evidence' | 'resolution') => void;
 }
 
 function formatRelativeTime(isoString: string): string {
@@ -56,6 +67,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
   onUpvote,
   onOpenMap,
   onPressDetails,
+  onPressAuthor,
 }) {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -111,7 +123,29 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
       : placeName;
 
   const isUrgentActive =
-    incident.evacuationBarrier && incident.status !== 'selesai';
+    incident.severity === 'tinggi' && incident.status !== 'selesai';
+
+  const galleryPhotos =
+    incident.photos && incident.photos.length > 0
+      ? incident.photos
+      : incident.photoUrl
+      ? [
+          {
+            id: 'primary',
+            url: incident.photoUrl,
+            photoType: 'evidence' as const,
+            uploadedBy: incident.reporterId || '',
+            uploaderName: incident.reporterName,
+            uploadedAt: incident.createdAt,
+          },
+        ]
+      : [];
+
+  const handleAuthorPress = () => {
+    if (incident.reporterId && onPressAuthor) {
+      onPressAuthor(incident.reporterId);
+    }
+  };
 
   const handleShareIncident = async () => {
     const mapsUrl = `https://maps.google.com/?q=${incident.coordinates.latitude},${incident.coordinates.longitude}`;
@@ -244,35 +278,43 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
         <View style={styles.landscapeRightCol}>
           <View style={styles.landscapeAuthorRow}>
             <View style={styles.landscapeAuthorLeft}>
-              <View style={styles.avatarWrap}>
-                {incident.reporterAvatarUrl && !avatarFailed ? (
-                  <Image
-                    source={{ uri: incident.reporterAvatarUrl }}
-                    style={styles.avatarImage}
-                    onError={() => setAvatarFailed(true)}
-                  />
-                ) : (
-                  <Text style={styles.avatarInitials}>{reporterInitials}</Text>
-                )}
-              </View>
-
-              <View style={styles.authorMeta}>
-                <View style={styles.authorNameRow}>
-                  <Text style={styles.authorName} numberOfLines={1}>
-                    {incident.reporterName}
-                  </Text>
-                  {incident.verifiedBy === 'resmi' && (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={13}
-                      color={colors.verified}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Lihat profil ${incident.reporterName}`}
+                onPress={handleAuthorPress}
+                disabled={!incident.reporterId || !onPressAuthor}
+                style={styles.landscapeAuthorLeft}
+              >
+                <View style={styles.avatarWrap}>
+                  {incident.reporterAvatarUrl && !avatarFailed ? (
+                    <Image
+                      source={{ uri: incident.reporterAvatarUrl }}
+                      style={styles.avatarImage}
+                      onError={() => setAvatarFailed(true)}
                     />
+                  ) : (
+                    <Text style={styles.avatarInitials}>{reporterInitials}</Text>
                   )}
                 </View>
-                <Text style={styles.locationSubtext} numberOfLines={1}>
-                  {subtitleLocation} · {relativeTime}
-                </Text>
-              </View>
+
+                <View style={styles.authorMeta}>
+                  <View style={styles.authorNameRow}>
+                    <Text style={styles.authorName} numberOfLines={1}>
+                      {incident.reporterName}
+                    </Text>
+                    {incident.verifiedBy === 'resmi' && (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={13}
+                        color={colors.verified}
+                      />
+                    )}
+                  </View>
+                  <Text style={styles.locationSubtext} numberOfLines={1}>
+                    {subtitleLocation} · {relativeTime}
+                  </Text>
+                </View>
+              </Pressable>
             </View>
 
             <View style={styles.statusInline}>
@@ -290,7 +332,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
             <View style={styles.metaTagRow}>
               <Text style={styles.categoryInlineText}>{categoryMeta.label}</Text>
               {isUrgentActive && (
-                <Text style={styles.urgentInlineText}>· Jalur evakuasi</Text>
+                <Text style={styles.urgentInlineText}>· Darurat</Text>
               )}
             </View>
             <Text style={styles.postTitle} numberOfLines={1}>
@@ -321,7 +363,13 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
       ]}
     >
       <View style={styles.authorHeader}>
-        <View style={styles.authorLeft}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Lihat profil ${incident.reporterName}`}
+          onPress={handleAuthorPress}
+          disabled={!incident.reporterId || !onPressAuthor}
+          style={styles.authorLeft}
+        >
           <View style={styles.avatarWrap}>
             {incident.reporterAvatarUrl && !avatarFailed ? (
               <Image
@@ -352,7 +400,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
               {subtitleLocation}
             </Text>
           </View>
-        </View>
+        </Pressable>
 
         <View style={styles.statusInline}>
           <View
@@ -362,38 +410,95 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
         </View>
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Lihat detail foto laporan ${incident.title}`}
-        onPress={() => onPressDetails?.(incident)}
-        style={[styles.mediaFrame, { maxHeight: heroMediaMaxHeight }]}
-      >
-        {incident.photoUrl && !photoFailed ? (
-          <Image
-            source={{ uri: incident.photoUrl }}
-            style={styles.mediaImage}
-            resizeMode="cover"
-            onError={() => setPhotoFailed(true)}
-          />
-        ) : (
-          <View style={styles.mediaFallback}>
-            <Ionicons name="image-outline" size={26} color={colors.textLight} />
-            <Text style={styles.mediaFallbackText}>Foto lapangan</Text>
-          </View>
-        )}
+      {galleryPhotos.length > 1 ? (
+        <View style={[styles.mediaFrame, { maxHeight: heroMediaMaxHeight }]}>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+          >
+            {galleryPhotos.map((photo, idx) => (
+              <Pressable
+                key={photo.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Foto ke-${idx + 1} dari ${galleryPhotos.length} laporan ${incident.title}`}
+                onPress={() => onPressDetails?.(incident)}
+                style={{ width: Math.min(feedMaxWidth, 420), height: '100%' }}
+              >
+                <Image
+                  source={{ uri: photo.url }}
+                  style={styles.mediaImage}
+                  resizeMode="cover"
+                />
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 10,
+                    right: 10,
+                    backgroundColor: 'rgba(10, 10, 10, 0.72)',
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '600' }}>
+                    {photo.photoType === 'resolution' ? 'Bukti Selesai · ' : ''}
+                    {idx + 1}/{galleryPhotos.length}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
 
-        <LinearGradient
-          pointerEvents="none"
-          colors={['transparent', 'rgba(0, 0, 0, 0.48)']}
-          style={styles.mediaBottomScrim}
+          <LinearGradient
+            pointerEvents="none"
+            colors={['transparent', 'rgba(0, 0, 0, 0.48)']}
+            style={styles.mediaBottomScrim}
+          >
+            <Text style={styles.scrimText}>{categoryMeta.label}</Text>
+            <Text style={styles.scrimText}>
+              {incident.coordinates.latitude.toFixed(4)},{' '}
+              {incident.coordinates.longitude.toFixed(4)}
+            </Text>
+          </LinearGradient>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Lihat detail foto laporan ${incident.title}`}
+          onPress={() => onPressDetails?.(incident)}
+          style={[styles.mediaFrame, { maxHeight: heroMediaMaxHeight }]}
         >
-          <Text style={styles.scrimText}>{categoryMeta.label}</Text>
-          <Text style={styles.scrimText}>
-            {incident.coordinates.latitude.toFixed(4)},{' '}
-            {incident.coordinates.longitude.toFixed(4)}
-          </Text>
-        </LinearGradient>
-      </Pressable>
+          {incident.photoUrl && !photoFailed ? (
+            <Image
+              source={{ uri: incident.photoUrl }}
+              style={styles.mediaImage}
+              resizeMode="cover"
+              onError={() => setPhotoFailed(true)}
+            />
+          ) : (
+            <View style={styles.mediaFallback}>
+              <Ionicons name="image-outline" size={26} color={colors.textLight} />
+              <Text style={styles.mediaFallbackText}>Foto lapangan</Text>
+            </View>
+          )}
+
+          <LinearGradient
+            pointerEvents="none"
+            colors={['transparent', 'rgba(0, 0, 0, 0.48)']}
+            style={styles.mediaBottomScrim}
+          >
+            <Text style={styles.scrimText}>{categoryMeta.label}</Text>
+            <Text style={styles.scrimText}>
+              {incident.coordinates.latitude.toFixed(4)},{' '}
+              {incident.coordinates.longitude.toFixed(4)}
+            </Text>
+          </LinearGradient>
+        </Pressable>
+      )}
 
       <View style={styles.actionBar}>{actionRowNode}</View>
 
@@ -403,7 +508,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
       >
         {isUrgentActive && (
           <View style={styles.metaTagRow}>
-            <Text style={styles.urgentInlineText}>Menghalangi jalur evakuasi</Text>
+            <Text style={styles.urgentInlineText}>Prioritas Darurat</Text>
           </View>
         )}
 

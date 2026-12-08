@@ -34,7 +34,11 @@ import {
 import type {
   IncidentCategory,
   IncidentItem,
+  IncidentPhotoType,
+  IncidentStatus,
+  IncidentVoteType,
 } from '../../lib/types/incident.types';
+import { updateIncidentStatusRemote } from '../../lib/actions/incident.actions';
 import { IncidentFeedCard } from '../../components/feed/IncidentFeedCard';
 import {
   FeedFilterSheet,
@@ -81,10 +85,11 @@ export default function FeedScreen() {
   } = useResponsiveLayout();
   const columnWidth = useLandscapePostCard ? landscapeFeedMaxWidth : feedMaxWidth;
   const { coords, getDistanceTo } = useLocationTracking();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, profile } = useAuth();
 
   const incidents = useMamoriStore((s) => s.incidents);
   const upvotedIds = useMamoriStore((s) => s.upvotedIds);
+  const resolvedVotedIds = useMamoriStore((s) => s.resolvedVotedIds);
   const isLoadingFeed = useMamoriStore((s) => s.isLoadingFeed);
   const isRefreshing = useMamoriStore((s) => s.isRefreshing);
   const refreshIncidents = useMamoriStore((s) => s.refreshIncidents);
@@ -106,8 +111,6 @@ export default function FeedScreen() {
     setSeverityFilter,
     statusFilter,
     setStatusFilter,
-    onlyEvacuation,
-    setOnlyEvacuation,
     searchOpen,
     searchText,
     isSearching,
@@ -149,14 +152,52 @@ export default function FeedScreen() {
   }, []);
 
   const handleUpvote = useCallback(
-    (incidentId: string) => {
+    (incidentId: string, voteType: IncidentVoteType = 'still_there') => {
       if (!isAuthenticated) {
         setAuthSheetVisible(true);
         return;
       }
-      toggleUpvote(incidentId);
+      void toggleUpvote(incidentId, voteType);
     },
     [isAuthenticated, toggleUpvote]
+  );
+
+  const handleVoteResolved = useCallback(
+    (incidentId: string) => {
+      handleUpvote(incidentId, 'resolved');
+    },
+    [handleUpvote]
+  );
+
+  const handlePressAuthor = useCallback(
+    (userId: string) => {
+      router.push(`/user/${userId}`);
+    },
+    [router]
+  );
+
+  const handleAddPhoto = useCallback(
+    (incident: IncidentItem, mode: IncidentPhotoType) => {
+      router.push({
+        pathname: '/(tabs)/report',
+        params: {
+          targetIncidentId: incident.id,
+          targetIncidentTitle: incident.title,
+          photoMode: mode,
+        },
+      });
+    },
+    [router]
+  );
+
+  const handleStaffStatusChange = useCallback(
+    async (incidentId: string, status: IncidentStatus) => {
+      const res = await updateIncidentStatusRemote(incidentId, status);
+      if (res.ok) {
+        await refreshIncidents();
+      }
+    },
+    [refreshIncidents]
   );
 
   useEffect(() => {
@@ -241,14 +282,26 @@ export default function FeedScreen() {
           incident={item}
           distanceMeters={campusDistance}
           hasUpvoted={isUpvoted}
+          hasResolvedVote={Boolean(resolvedVotedIds[item.id])}
           isHighlighted={highlightedIncidentId === item.id}
           onUpvote={handleUpvote}
           onOpenMap={handleOpenMap}
           onPressDetails={setDetailIncident}
+          onPressAuthor={handlePressAuthor}
+          onAddPhoto={handleAddPhoto}
         />
       );
     },
-    [getDistanceTo, upvotedIds, highlightedIncidentId, handleUpvote, handleOpenMap]
+    [
+      getDistanceTo,
+      upvotedIds,
+      resolvedVotedIds,
+      highlightedIncidentId,
+      handleUpvote,
+      handleOpenMap,
+      handlePressAuthor,
+      handleAddPhoto,
+    ]
   );
 
   const detailDistanceMeters = useMemo(
@@ -417,7 +470,6 @@ export default function FeedScreen() {
               statusFilter !== 'all'
                 ? STATUS_FILTERS.find((s) => s.key === statusFilter)?.label
                 : null,
-              onlyEvacuation ? 'Jalur Evakuasi' : null,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -535,21 +587,29 @@ export default function FeedScreen() {
         sortOption={sortOption}
         severityFilter={severityFilter}
         statusFilter={statusFilter}
-        onlyEvacuation={onlyEvacuation}
         hasCustomSortOrFilter={hasCustomSortOrFilter}
         onClose={handleCloseFilterSheet}
         onSelectSort={setSortOption}
         onSelectSeverity={setSeverityFilter}
         onSelectStatus={setStatusFilter}
-        onToggleEvacuation={setOnlyEvacuation}
         onReset={resetSortAndAdvancedFilters}
       />
 
       <IncidentDetailSheet
         incident={detailIncident}
         distanceMeters={detailDistanceMeters}
+        hasResolvedVote={
+          detailIncident ? Boolean(resolvedVotedIds[detailIncident.id]) : false
+        }
+        isStaffOrAdmin={
+          profile?.role === 'staff' || profile?.role === 'admin'
+        }
         onClose={handleCloseDetailSheet}
         onOpenMap={handleOpenMap}
+        onPressAuthor={handlePressAuthor}
+        onAddPhoto={handleAddPhoto}
+        onVoteResolved={handleVoteResolved}
+        onStaffStatusChange={handleStaffStatusChange}
       />
 
       {/* Switcher Untuk Anda / Terdekat - vertikal menempel di sisi kanan, tengah layar */}

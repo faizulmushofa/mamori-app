@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { View, Text, Modal, Pressable, ScrollView, Switch } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
@@ -37,13 +37,11 @@ export interface FeedFilterSheetProps {
   sortOption: FeedSortOption;
   severityFilter: 'all' | IncidentSeverity;
   statusFilter: FeedStatusFilter;
-  onlyEvacuation: boolean;
   hasCustomSortOrFilter: boolean;
   onClose: () => void;
   onSelectSort: (option: FeedSortOption) => void;
   onSelectSeverity: (severity: 'all' | IncidentSeverity) => void;
   onSelectStatus: (status: FeedStatusFilter) => void;
-  onToggleEvacuation: (value: boolean) => void;
   onReset: () => void;
 }
 
@@ -52,13 +50,11 @@ export const FeedFilterSheet = memo<FeedFilterSheetProps>(function FeedFilterShe
   sortOption,
   severityFilter,
   statusFilter,
-  onlyEvacuation,
   hasCustomSortOrFilter,
   onClose,
   onSelectSort,
   onSelectSeverity,
   onSelectStatus,
-  onToggleEvacuation,
   onReset,
 }) {
   const insets = useSafeAreaInsets();
@@ -178,19 +174,6 @@ export const FeedFilterSheet = memo<FeedFilterSheetProps>(function FeedFilterShe
                   </Pressable>
                 );
               })}
-            </View>
-
-            <View style={styles.evacFilterRow}>
-              <Text style={styles.filterOptionLabel}>
-                Hanya Penghalang Jalur Evakuasi
-              </Text>
-              <Switch
-                accessibilityLabel="Saring hanya penghalang jalur evakuasi"
-                value={onlyEvacuation}
-                onValueChange={onToggleEvacuation}
-                trackColor={{ false: colors.border, true: colors.danger }}
-                thumbColor={colors.textOnAccent}
-              />
             </View>
           </ScrollView>
 
