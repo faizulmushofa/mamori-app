@@ -15,6 +15,10 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     storage: secureStoreAdapter,
     autoRefreshToken: true,
     persistSession: true,
+    // Native menangani deep link sendiri lewat expo-web-browser (lihat auth.actions).
     detectSessionInUrl: false,
+    // PKCE wajib untuk OAuth di aplikasi mobile: kode ditukar eksplisit
+    // dengan exchangeCodeForSession agar token tidak terekspos di URL.
+    flowType: 'pkce',
   },
 });

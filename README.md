@@ -92,6 +92,11 @@ mamori-app/
 
 Tekan `a` untuk Android Emulator, `i` untuk iOS Simulator, atau `w` untuk Web.
 
+> **Autentikasi:** lihat [`docs/AUTH.md`](docs/AUTH.md) untuk aturan kata sandi,
+> alur pendaftaran, dan cara mengaktifkan Google Sign-In. Dokumen itu juga
+> menjelaskan beda **OAuth Server** Supabase dengan provider Google agar
+> callback URL tidak tertukar.
+
 ---
 
 ## Alur Kolaborasi & Git Workflow

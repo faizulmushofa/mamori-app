@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { isCampusEmail } from '../lib/auth/auth.config';
 
 export interface UserProfile {
   id: string;
@@ -28,11 +29,7 @@ export function useAuth() {
     if (!currentUser) return null;
 
     const email = currentUser.email || '';
-    const isCampusDomain =
-      email.endsWith('.ac.id') ||
-      email.includes('@student.') ||
-      email.includes('@mhs.') ||
-      email.includes('@staff.');
+    const isCampusDomain = isCampusEmail(email);
 
     const meta = currentUser.user_metadata || {};
     const role: 'student' | 'staff' | 'public' =
@@ -49,7 +46,7 @@ export function useAuth() {
       avatarUrl: meta.avatar_url || null,
       nim: meta.nim || null,
       role,
-      isCampusVerified: isCampusDomain || meta.is_campus_verified === true,
+      isCampusVerified: isCampusDomain,
     };
   }, []);
 
