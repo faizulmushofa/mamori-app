@@ -1,0 +1,167 @@
+================================================================================
+LAPORAN PROGRES MINGGU KE-3 (PERTEMUAN 11 — MILESTONE 3)
+PROYEK TUGAS BESAR PEMROGRAMAN MOBILE: MAMORI
+================================================================================
+
+Tanggal Laporan : 7 Desember 2026
+Topik Proyek    : SDG 11 — Civic Infrastructure & Campus Disaster Mitigation
+Studi Kasus     : Universitas Muhammadiyah Malang (UMM) Kampus III, II, & I
+Branch Git      : feat/milestone-3
+Target Silabus  : Sub-CPMK 9 — Real-Time Data Pipeline, RxJS Reactive Streams,
+                  Background Sync Task, & Centralized State Management (UDF)
+
+--------------------------------------------------------------------------------
+1. RINGKASAN CAPAIAN MINGGU KE-3
+--------------------------------------------------------------------------------
+Pada minggu ke-3 pengerjaan proyek (Pertemuan 11 / Milestone 3), seluruh luaran
+wajib silabus beserta rencana kerja lanjutan dari minggu ke-2 telah diselesaikan
+dan diverifikasi, mencakup:
+- Arsitektur state management terpusat berbasis Zustand (UDF) dengan precision
+  selectors dan pembaruan state yang immutable.
+- Pipeline reaktif RxJS (debounceTime, distinctUntilChanged, combineLatest,
+  switchMap) untuk pencarian, pengurutan, penapisan lanjutan feed, serta deteksi
+  kandidat duplikat spasial radius 10 meter secara real-time.
+- Integrasi penuh database PostgreSQL + PostGIS, View incidents_feed_view,
+  publikasi Supabase Realtime WebSocket, serta unggah foto langsung ke bucket
+  Supabase Storage `report-photos` (tanpa data dummy lokal).
+- Mekanisme Graceful Offline Fallback dan sinkronisasi latar belakang otomatis
+  saat perangkat kembali terhubung jaringan atau memasuki state foreground.
+- Refaktorisasi struktur logic (`lib/actions/`, `lib/constants/`, `lib/types/`)
+  dan modularisasi tema/styling (`styles/theme.ts` + `styles/*.style.ts`),
+  dukungan tema Light & Dark, pemetaan ulang poligon UMM berbasis survei
+  OpenStreetMap, serta perombakan UI kamera dan feed bergaya Instagram.
+
+--------------------------------------------------------------------------------
+2. KESESUAIAN DENGAN DOKUMEN SPESIFIKASI & PRD
+--------------------------------------------------------------------------------
+1) Panduan §4 (Pertemuan 11 / Sub-CPMK 9):
+   - RxJS Pipeline (debounceTime, distinctUntilChanged, switchMap)    : TERPENUHI
+   - Pembaruan data real-time (Supabase Realtime WebSocket + View)    : TERPENUHI
+   - Penanganan koneksi terputus (Graceful Offline Fallback & Sync)   : TERPENUHI
+2) PRD & Kriteria Rubrik:
+   - Zustand UDF Single Source of Truth & Precision Selectors (20%)   : TERPENUHI
+   - Penapisan reaktif Feed (PRD F-17), Konfirmasi "Masih ada" (F-20) : TERPENUHI
+   - Deteksi duplikat 10m kampus (F-11/F-12) & Upload Bucket `report-photos`: TERPENUHI
+   - Zero Memory Leak (cleanup unsubscribe RxJS, Realtime, AppState)  : TERPENUHI
+
+--------------------------------------------------------------------------------
+3. RINCIAN PEKERJAAN TEKNIS YANG TELAH DISELESAIKAN
+--------------------------------------------------------------------------------
+
+A. Arsitektur State Management Zustand (Unidirectional Data Flow / UDF)
+   File terkait:
+   - stores/createMamoriStore.ts
+   - stores/useMamoriStore.ts
+   - lib/actions/cache.actions.ts
+
+   Hasil pekerjaan:
+   1) Membangun factory store `createMamoriStore` berbasis Dependency Injection
+      agar seluruh alur bisnis dapat diuji secara terisolasi di luar UI.
+   2) Menyediakan precision selectors melalui `useMamoriStore(selector)` agar
+      komponen hanya me-render ulang slice state yang dibutuhkan.
+   3) Mengimplementasikan `toggleUpvote` dengan Optimistic UI immutable dan
+      rekonsiliasi langsung ke RPC Supabase `toggle_incident_confirmation`.
+   4) Menghilangkan seluruh ketergantungan data dummy lokal (`data/mockIncidents.ts`
+      dihapus) dan menambahkan `sanitizeCachedIncidents` untuk membersihkan cache
+      lawas perangkat agar 100% data bersumber dari Supabase.
+
+B. Pipeline Reaktif RxJS (Pencarian, Pengurutan, Filter, & Deteksi Duplikat)
+   File terkait:
+   - lib/actions/rxjs.actions.ts
+   - app/(tabs)/index.tsx
+   - app/(tabs)/report.tsx
+
+   Hasil pekerjaan:
+   1) `createIncidentSearchPipeline`: menggabungkan `debounceTime`,
+      `distinctUntilChanged`, `combineLatest`, dan `switchMap` untuk mencegah
+      race condition asinkron serta menapis feed berdasarkan kata kunci,
+      kategori Story bar, pengurutan (`newest`, `most_confirmed`,
+      `highest_severity`, `nearby`), urgensi, status penanganan, dan penghalang
+      jalur evakuasi.
+   2) `createDuplicateCandidatePipeline`: memantau judul, kategori, dan posisi
+      GPS secara reaktif saat pelaporan baru dibuat untuk memperingatkan kandidat
+      duplikat dalam radius 10 meter.
+
+C. Integrasi Supabase Cloud, Storage Bucket `report-photos`, & Background Sync
+   File terkait:
+   - supabase/migrations/20261207110000_milestone3_realtime_feed_view.sql
+   - supabase/migrations/20261207044208_grant_api_role_privileges.sql
+   - supabase/seed.sql
+   - lib/actions/incident.actions.ts
+   - hooks/useConnectivityAndSync.ts
+   - components/common/SyncAndOfflineBanner.tsx
+
+   Hasil pekerjaan:
+   1) Menerapkan migrasi SQL `incidents_feed_view` (`security_invoker = true`),
+      RPC `submit_report_v2`, `toggle_incident_confirmation`, publikasi tabel ke
+      `supabase_realtime`, serta migrasi `GRANT` eksplisit Data API untuk peran
+      `anon` dan `authenticated`.
+   2) Menghubungkan unggah foto laporan di `submitIncidentToSupabase` langsung ke
+      bucket Storage `report-photos` beserta konfirmasi `confirm_photo_upload`
+      agar seluruh foto feed tersaji via URL publik Supabase Storage.
+   3) Memperbaiki deteksi jaringan `isTransportOrNetworkError` agar error skema/
+      PostgREST dari server aktif tidak memicu mode offline palsu.
+   4) Mengimplementasikan `useConnectivityAndRealtimeSync` untuk langganan event
+      WebSocket Supabase dan auto-sync antrean draf offline saat AppState aktif
+      atau jaringan pulih, lengkap dengan progress banner dan cleanup listener.
+
+D. Refaktorisasi Struktur Kode, Presisi Poligon OSM, Tema Light/Dark, & UI Instagram
+   File terkait:
+   - lib/actions/*.actions.ts, lib/constants/*.constants.ts, lib/types/*.types.ts
+   - styles/theme.ts, styles/*.style.ts, hooks/useTheme.ts
+   - data/campusZones.ts, components/map/MapViewLBS.tsx, MapViewLBS.web.tsx
+   - app/_layout.tsx, app/(tabs)/*.tsx, components/feed/IncidentFeedCard.tsx
+
+   Hasil pekerjaan:
+   1) Memisahkan logic ke `lib/actions/`, konstanta ke `lib/constants/`, tipe ke
+      `lib/types/`, dan seluruh styling ke `styles/theme.ts` serta 14 modul
+      `styles/*.style.ts` berbasis factory `createStyles(colors)`.
+   2) Menghitung ulang poligon batas denah dan titik gedung UMM Kampus III (62
+      simpul RDP dari survei OpenStreetMap), Kampus II (14 simpul OSM), dan
+      Kampus I Jl. Bandung (10 simpul OSM) beserta penyelarasan data spasial di
+      database Supabase.
+   3) Mengganti warna garis poligon batas kampus menjadi kontras tinggi (`#2563EB`
+      pada mode Light, `#38BDF8` pada mode Dark) dan menambahkan dukungan penuh
+      tema Light/Dark (`Sistem / Terang / Gelap`) di `profile.tsx` dan peta.
+   4) Merombak layar Kamera (`report.tsx`) dengan viewfinder membulat, kontrol
+      kaca Flash/Grid/Geofence, zoom `1x/1.5x/2x`, dan komposer "Postingan Baru",
+      serta menyelaraskan Feed dengan strip kategori ala Stories, urutan kartu
+      Instagram, dan sheet "Urutkan & Saring Laporan".
+
+--------------------------------------------------------------------------------
+4. HASIL PENGUJIAN & VERIFIKASI KODE
+--------------------------------------------------------------------------------
+Seluruh pemeriksaan tipe statis dan unit testing telah dijalankan setelah
+perubahan terakhir:
+
+- Pemeriksaan Tipe Aplikasi (npx tsc --noEmit)        : LULUS (0 error)
+- Pemeriksaan Tipe Pengujian (npm run typecheck:test) : LULUS (0 error)
+- Eksekusi Unit Testing (npm test)                    : LULUS (63/63 tes, 19 suite)
+  Cakupan 7 berkas pengujian:
+  1) tests/draft.test.ts         : Validasi struktur, serialisasi JSON, & CRUD
+                                   draf offline di Scoped Storage.
+  2) tests/haversine.test.ts     : Kalkulasi Haversine, radius 10m, & poligon
+                                   presisi OSM UMM Kampus I, II, dan III.
+  3) tests/permission.test.ts    : Rationale edukatif & fallback izin JIT.
+  4) tests/rxjsPipeline.test.ts  : Debounce, distinctUntilChanged, switchMap,
+                                   pengurutan, filter urgensi/status/evakuasi, &
+                                   deteksi kandidat duplikat 10m.
+  5) tests/secureStore.test.ts   : Sanitasi kunci & penyimpanan terenkripsi.
+  6) tests/storage.test.ts       : Path UUID bucket, batas 10 MB, chunk 6 MB,
+                                   & state machine resumable upload TUS.
+  7) tests/store.test.ts         : Zustand UDF immutability, optimistic upvote,
+                                   auto-sync, mapper PostGIS, sanitasi cache,
+                                   deteksi error jaringan, & preferensi tema.
+
+--------------------------------------------------------------------------------
+5. RENCANA KERJA MINGGU KE-4 (PERTEMUAN 12 — MILESTONE 4)
+--------------------------------------------------------------------------------
+Mengacu pada Panduan Tugas Besar §4 (Pertemuan 12 / Sub-CPMK 10):
+1) Menyempurnakan tata letak Flexbox responsif termasuk adaptasi rotasi layar
+   dan tablet menggunakan `useWindowDimensions`.
+2) Menambahkan mikro-interaksi dan animasi berkinerja 60 FPS menggunakan
+   `react-native-reanimated` (misal animasi konfirmasi kartu, transisi sheet,
+   dan feedback tombol shutter).
+3) Menambahkan komponen Skeleton Loaders saat pemuatan awal lini masa agar
+   perpindahan state loading ke konten terasa halus tanpa lompatan layout.
+================================================================================
