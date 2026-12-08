@@ -3,7 +3,10 @@ import { DEFAULT_CAMPUS, type CampusZone } from '../data/campusZones.ts';
 import type {
   IncidentCategory,
   IncidentItem,
+  IncidentPhotoType,
   IncidentSeverity,
+  IncidentStatus,
+  IncidentVoteType,
 } from '../lib/types/incident.types.ts';
 import type { Coordinates } from '../lib/types/geo.types.ts';
 import type { ReportDraft } from '../lib/types/storage.types.ts';
@@ -22,11 +25,11 @@ export interface SubmitIncidentInput {
   description: string;
   category: IncidentCategory;
   severity: IncidentSeverity;
-  blocksEvacuation: boolean;
   coordinates: Coordinates;
   campusId?: CampusZone['id'];
   locationLabel?: string;
   photoUrl?: string;
+  photoUrls?: string[];
   reporterId?: string;
   reporterName?: string;
 }
@@ -42,18 +45,37 @@ export interface MamoriStoreDeps {
     description: string;
     category: IncidentCategory;
     severity: IncidentSeverity;
-    blocksEvacuation: boolean;
     coordinates: Coordinates;
     locationLabel?: string;
     photoUri?: string | null;
+    photoUris?: string[];
   }) => Promise<{
     incidentId: string | null;
     photoUrl?: string | null;
+    photoUrls?: string[];
     syncedRemotely: boolean;
   }>;
+  addIncidentPhotoRemote?: (input: {
+    incidentId: string;
+    photoUri: string;
+    photoType: IncidentPhotoType;
+    caption?: string;
+  }) => Promise<{
+    ok: boolean;
+    photoUrl: string | null;
+    resolved: boolean;
+    errorMessage?: string;
+  }>;
   toggleUpvoteRemote: (
-    incidentId: string
-  ) => Promise<{ upvoted: boolean; confirmationsCount: number } | null>;
+    incidentId: string,
+    voteType?: IncidentVoteType
+  ) => Promise<{
+    upvoted: boolean;
+    resolvedVoted?: boolean;
+    confirmationsCount: number;
+    resolveVotesCount?: number;
+    status?: IncidentStatus;
+  } | null>;
   saveCachedIncidents: (items: IncidentItem[]) => Promise<void>;
   loadCachedUpvotes: () => Promise<Record<string, boolean>>;
   saveCachedUpvotes: (map: Record<string, boolean>) => Promise<void>;
@@ -67,6 +89,7 @@ export interface MamoriState {
   // Single Source of Truth State Slices
   incidents: IncidentItem[];
   upvotedIds: Record<string, boolean>;
+  resolvedVotedIds: Record<string, boolean>;
   activeCampus: CampusZone;
   isLoadingFeed: boolean;
   isRefreshing: boolean;
@@ -83,7 +106,13 @@ export interface MamoriState {
   refreshIncidents: () => Promise<void>;
   setActiveCampus: (campus: CampusZone) => void;
   setThemePreference: (pref: 'system' | 'light' | 'dark') => Promise<void>;
-  toggleUpvote: (incidentId: string) => Promise<void>;
+  toggleUpvote: (incidentId: string, voteType?: IncidentVoteType) => Promise<void>;
+  addPhotoToIncident: (input: {
+    incidentId: string;
+    photoUri: string;
+    photoType: IncidentPhotoType;
+    caption?: string;
+  }) => Promise<{ ok: boolean; resolved: boolean; errorMessage?: string }>;
   addOrPublishIncident: (input: SubmitIncidentInput) => Promise<{
     incident: IncidentItem;
     syncedRemotely: boolean;
@@ -139,6 +168,7 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
   return createStore<MamoriState>((set, get) => ({
     incidents: [],
     upvotedIds: {},
+    resolvedVotedIds: {},
     activeCampus: DEFAULT_CAMPUS,
     isLoadingFeed: false,
     isRefreshing: false,
@@ -211,8 +241,58 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       }
     },
 
-    toggleUpvote: async (incidentId) => {
+    toggleUpvote: async (incidentId, voteType = 'still_there') => {
       const prevState = get();
+
+      if (voteType === 'resolved') {
+        const currentlyResolved = Boolean(prevState.resolvedVotedIds[incidentId]);
+        const nextResolved = !currentlyResolved;
+        const nextResolvedMap: Record<string, boolean> = {
+          ...prevState.resolvedVotedIds,
+        };
+        if (nextResolved) {
+          nextResolvedMap[incidentId] = true;
+        } else {
+          delete nextResolvedMap[incidentId];
+        }
+
+        const optimisticIncidents = prevState.incidents.map((item) => {
+          if (item.id !== incidentId) return item;
+          return {
+            ...item,
+            resolveVotesCount: nextResolved
+              ? (item.resolveVotesCount ?? 0) + 1
+              : Math.max(0, (item.resolveVotesCount ?? 0) - 1),
+          };
+        });
+
+        set({
+          resolvedVotedIds: nextResolvedMap,
+          incidents: optimisticIncidents,
+        });
+        await deps.saveCachedIncidents(optimisticIncidents);
+
+        if (prevState.isOnline && !prevState.simulateOffline) {
+          const remote = await deps.toggleUpvoteRemote(incidentId, 'resolved');
+          if (remote) {
+            const reconciled = get().incidents.map((item) =>
+              item.id === incidentId
+                ? {
+                    ...item,
+                    confirmationsCount: remote.confirmationsCount,
+                    resolveVotesCount:
+                      remote.resolveVotesCount ?? item.resolveVotesCount,
+                    status: remote.status ?? item.status,
+                  }
+                : item
+            );
+            set({ incidents: reconciled });
+            await deps.saveCachedIncidents(reconciled);
+          }
+        }
+        return;
+      }
+
       const currentlyUpvoted = Boolean(prevState.upvotedIds[incidentId]);
       const nextUpvoted = !currentlyUpvoted;
 
@@ -245,17 +325,42 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
 
       // 2. Sinkronisasi ke Supabase jika sedang online
       if (prevState.isOnline && !prevState.simulateOffline) {
-        const remote = await deps.toggleUpvoteRemote(incidentId);
+        const remote = await deps.toggleUpvoteRemote(incidentId, 'still_there');
         if (remote) {
           const reconciled = get().incidents.map((item) =>
             item.id === incidentId
-              ? { ...item, confirmationsCount: remote.confirmationsCount }
+              ? {
+                  ...item,
+                  confirmationsCount: remote.confirmationsCount,
+                  resolveVotesCount:
+                    remote.resolveVotesCount ?? item.resolveVotesCount,
+                  status: remote.status ?? item.status,
+                }
               : item
           );
           set({ incidents: reconciled });
           await deps.saveCachedIncidents(reconciled);
         }
       }
+    },
+
+    addPhotoToIncident: async (input) => {
+      if (!deps.addIncidentPhotoRemote) {
+        return {
+          ok: false,
+          resolved: false,
+          errorMessage: 'Handler unggah foto tidak tersedia.',
+        };
+      }
+      const res = await deps.addIncidentPhotoRemote(input);
+      if (res.ok) {
+        await get().refreshIncidents();
+      }
+      return {
+        ok: res.ok,
+        resolved: res.resolved,
+        errorMessage: res.errorMessage,
+      };
     },
 
     addOrPublishIncident: async (input) => {
@@ -270,10 +375,10 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
           description: input.description,
           category: input.category,
           severity: input.severity,
-          blocksEvacuation: input.blocksEvacuation,
           coordinates: input.coordinates,
           locationLabel: input.locationLabel,
           photoUri: input.photoUrl,
+          photoUris: input.photoUrls,
         });
         remoteId = res.incidentId;
         remotePhotoUrl = res.photoUrl ?? null;
@@ -296,8 +401,10 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
         reporterName: input.reporterName ?? 'Sivitas UMM',
         createdAt: nowIso,
         updatedAt: nowIso,
-        evacuationBarrier: input.blocksEvacuation,
         confirmationsCount: 1,
+        verifyTarget: 3,
+        resolveVotesCount: 0,
+        resolveTarget: 2,
         commentsCount: 0,
       };
 
@@ -416,7 +523,6 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
             description: draft.description,
             category: uiCat,
             severity: draft.severity,
-            blocksEvacuation: draft.blocksEvacuation,
             coordinates: draft.coords,
             locationLabel: get().activeCampus.shortName,
             photoUrl: draft.photo?.localUri,

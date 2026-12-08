@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/duplicate-modal.style';
 import {
   CATEGORY_METADATA,
@@ -31,6 +32,7 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
   onCancel,
 }) => {
   const { colors, isDark } = useTheme();
+  const { modalMaxWidth } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
 
   if (!existingIncident) return null;
@@ -48,7 +50,7 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
       onRequestClose={onCancel}
     >
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, { maxWidth: modalMaxWidth, width: '100%' }]}>
           <View style={styles.header}>
             <View style={styles.badgeWarning}>
               <Ionicons name="alert-circle" size={14} color={colors.danger} />
@@ -112,6 +114,8 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
 
           <View style={styles.actionContainer}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Gabung sebagai bukti tambahan pada laporan serupa"
               style={({ pressed }) => [
                 styles.primaryBtn,
                 pressed && styles.btnPressed,
@@ -125,6 +129,8 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
             </Pressable>
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tetap buat laporan baru"
               style={({ pressed }) => [
                 styles.secondaryBtn,
                 pressed && styles.btnPressed,
@@ -138,6 +144,8 @@ export const DuplicateDetectionModal: React.FC<DuplicateDetectionModalProps> = (
             </Pressable>
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Batal mengirim laporan"
               style={({ pressed }) => [
                 styles.cancelBtn,
                 pressed && styles.btnPressed,

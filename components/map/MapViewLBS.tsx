@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { memo, useRef, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,9 @@ import {
 } from 'react-native';
 import MapView, { Marker, Circle, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/map-view.style';
 import { DUPLICATE_RADIUS_METERS } from '../../lib/actions/geo.actions';
 import type { IncidentCategory } from '../../lib/types/incident.types';
@@ -37,7 +39,7 @@ const getCategoryPinIcon = (category: IncidentCategory) => {
 /**
  * Peta LBS Interaktif UMM (Native `react-native-maps`)
  */
-export const MapViewLBS: React.FC<MapViewLBSProps> = ({
+export const MapViewLBS = memo<MapViewLBSProps>(function MapViewLBS({
   activeCampus,
   campuses,
   onSelectCampus,
@@ -52,11 +54,23 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   onSelectIncident,
   onRefreshGPS,
   topInset = 16,
-}) => {
+}) {
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { mapControlsRaisedBottom, isCompactHeight, isLandscape } =
+    useResponsiveLayout();
   const mapRef = useRef<MapView | null>(null);
   const [mapType, setMapType] = useState<'standard' | 'hybrid'>('standard');
+  // Izinkan Google Maps / Apple Maps merender ulang bitmap marker saat mount, tema berubah, atau pin dipilih sebelum membekukan tracksViewChanges.
+  const markerSignature = `${activeCampus.id}:${isDark}:${selectedIncident?.id ?? ''}:${incidents.length}:${isSimulatedInside}`;
+  const [settledSignature, setSettledSignature] = useState<string>('');
+  const trackMarkerChanges = settledSignature !== markerSignature;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledSignature(markerSignature), 450);
+    return () => clearTimeout(timer);
+  }, [markerSignature]);
 
   const initialRegion: Region = {
     latitude: activeCampus.center.latitude,
@@ -131,21 +145,24 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
           const isAssembly = lm.kind === 'assembly_point';
           return (
             <Marker
-              key={lm.id}
+              key={`${lm.id}-${isDark ? 'dark' : 'light'}`}
               coordinate={lm.coordinates}
               anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={false}
+              tracksViewChanges={trackMarkerChanges}
             >
               <View
+                collapsable={false}
                 style={[
                   styles.landmarkTag,
                   isAssembly && styles.landmarkAssemblyTag,
                 ]}
               >
                 {isAssembly && (
-                  <Ionicons name="shield-checkmark" size={10} color={colors.success} />
+                  <Ionicons name="shield-checkmark" size={11} color={colors.success} />
                 )}
                 <Text
+                  allowFontScaling={false}
+                  numberOfLines={1}
                   style={[
                     styles.landmarkTagText,
                     isAssembly && styles.landmarkAssemblyText,
@@ -162,9 +179,9 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
           <Marker
             coordinate={userCoords}
             anchor={{ x: 0.5, y: 0.5 }}
-            tracksViewChanges={false}
+            tracksViewChanges={trackMarkerChanges}
           >
-            <View style={styles.simUserOuter}>
+            <View collapsable={false} style={styles.simUserOuter}>
               <View style={styles.simUserDot} />
             </View>
           </Marker>
@@ -184,22 +201,16 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
           const isSelected = selectedIncident?.id === inc.id;
           return (
             <Marker
-              key={inc.id}
+              key={`${inc.id}-${isSelected ? 'sel' : 'def'}-${isDark ? 'dark' : 'light'}`}
               coordinate={inc.coordinates}
+              anchor={{ x: 0.5, y: 1 }}
               onPress={(e) => {
                 e.stopPropagation();
                 onSelectIncident(inc);
               }}
-              tracksViewChanges={false}
+              tracksViewChanges={trackMarkerChanges}
             >
-              <View style={styles.markerWrapper}>
-                {isSelected && (
-                  <View style={styles.radiusTag}>
-                    <Text style={styles.radiusTagText}>
-                      Radius {DUPLICATE_RADIUS_METERS}m
-                    </Text>
-                  </View>
-                )}
+              <View collapsable={false} style={styles.markerWrapper}>
                 <View
                   style={[
                     styles.markerPin,
@@ -208,15 +219,15 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
                 >
                   <Ionicons
                     name={getCategoryPinIcon(inc.category)}
-                    size={isSelected ? 17 : 15}
+                    size={isSelected ? 18 : 15}
                     color={isSelected ? colors.textOnAccent : colors.textInverse}
                   />
                 </View>
                 <View
                   style={[
-                    styles.markerTip,
+                    styles.markerStem,
                     {
-                      borderTopColor: isSelected
+                      backgroundColor: isSelected
                         ? colors.danger
                         : colors.primary,
                     },
@@ -228,8 +239,23 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
         })}
       </MapView>
 
-      <View style={[styles.topOverlayWrap, { top: topInset + 6 }]}>
-        <View style={styles.topFloatingBar}>
+      <View
+        style={[
+          styles.topOverlayWrap,
+          {
+            top: isCompactHeight ? Math.max(insets.top, 6) : topInset + 6,
+            left: isLandscape ? insets.left : 0,
+            right: isLandscape ? insets.right : 0,
+            gap: isCompactHeight ? 6 : 8,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.topFloatingBar,
+            isCompactHeight && { height: 40, borderRadius: 12 },
+          ]}
+        >
           <View style={styles.statusLeft}>
             <View
               style={[
@@ -238,8 +264,8 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
                   backgroundColor: isLoadingGPS
                     ? colors.warning
                     : isInsideCampus
-                    ? colors.success
-                    : colors.warning,
+                      ? colors.success
+                      : colors.warning,
                 },
               ]}
             />
@@ -248,10 +274,10 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
               {isLoadingGPS
                 ? 'Mencari GPS...'
                 : isInsideCampus
-                ? isSimulatedInside
-                  ? 'Mode Simulasi Kampus'
-                  : 'Di Dalam Area'
-                : 'Di Luar Denah'}
+                  ? isSimulatedInside
+                    ? 'Mode Simulasi Kampus'
+                    : 'Di Dalam Area'
+                  : 'Di Luar Denah'}
             </Text>
             {isLoadingGPS && (
               <ActivityIndicator size="small" color={colors.primary} />
@@ -306,7 +332,20 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
       <View
         style={[
           styles.rightControls,
-          selectedIncident ? styles.rightControlsRaised : styles.rightControlsLow,
+          { right: isLandscape ? Math.max(insets.right, 12) : 12 },
+          selectedIncident
+            ? {
+              bottom:
+                isLandscape
+                  ? 50 + Math.max(insets.bottom, 8) + 12
+                  : mapControlsRaisedBottom + 56,
+            }
+            : {
+              bottom:
+                (isCompactHeight ? 56 : 64) +
+                Math.max(insets.bottom, isCompactHeight ? 8 : 14) +
+                60,
+            },
         ]}
       >
         <Pressable
@@ -342,4 +381,4 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
       </View>
     </View>
   );
-};
+});
