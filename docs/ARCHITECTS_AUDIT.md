@@ -16,6 +16,7 @@ Refaktorisasi terarah dilakukan pada Antigravity IDE untuk memisahkan *business 
 | **Kartu Aktivitas & Draf Offline** | Inline closure `renderItem` di `app/(tabs)/my-reports.tsx` | Diekstrak ke `components/reports/SubmittedReportCard.tsx` & `components/reports/OfflineDraftCard.tsx` (`React.memo`) | Baris daftar terisolasi penuh saat progres sinkronisasi berubah |
 | **Sesi Pelacakan GPS Asinkron** | Logika async `watchCoords` bercampur di dalam `useLocationTracking.ts` | Diekstrak ke session manager murni `lib/actions/locationSession.actions.ts` (`createLocationTrackingSession`) | Menutup celah *in-flight watcher leak* dan dapat diuji 100% secara deterministik di Node.js |
 | **Utilitas Frame Budget 16ms** | Perhitungan jarak mentah float & `React.memo` shallow bawaan | Diekstrak ke `lib/actions/performance.actions.ts` (`quantizeCampusDistanceMeters`, `areIncidentFeedCardPropsEqual`) | Meredam jitter sub-meter GPS dan mencegah re-render lintas kartu |
+| **Normalisasi Skema & Profil** | 17 tabel dengan 13 tabel menganggur + `blocks_evacuation` + profil bercampur pengaturan | Diringkas menjadi **8 tabel 3NF** (`20261208143000_simplify_3nf_schema.sql`), multi-foto & bukti selesai publik, serta pemisahan `profile.tsx` (grid foto), `app/settings.tsx` (termasuk Panel Admin), `app/profile/edit.tsx`, & `app/user/[id].tsx` | Skema 100% selaras ERD & UI; logika ambang suara dikelola terpusat di `app_settings` |
 
 ---
 

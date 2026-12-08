@@ -20,7 +20,6 @@ const SAMPLE_INCIDENTS: IncidentItem[] = [
     reporterName: 'Rani Pratama',
     createdAt: '2026-12-07T01:00:00Z',
     updatedAt: '2026-12-07T01:30:00Z',
-    evacuationBarrier: true,
     confirmationsCount: 14,
   },
   {
@@ -36,7 +35,6 @@ const SAMPLE_INCIDENTS: IncidentItem[] = [
     reporterName: 'Ahmad Fauzi',
     createdAt: '2026-12-07T00:00:00Z',
     updatedAt: '2026-12-07T00:30:00Z',
-    evacuationBarrier: true,
     confirmationsCount: 19,
   },
 ];
@@ -116,7 +114,7 @@ describe('RxJS Search Pipeline (debounceTime, distinctUntilChanged, switchMap)',
     pipeline.dispose();
   });
 
-  test('mendukung pengurutan most_confirmed & filter urgensi / jalur evakuasi', async () => {
+  test('mendukung pengurutan most_confirmed & filter urgensi / status', async () => {
     const pipeline = createIncidentSearchPipeline({ debounceMs: 10 });
     pipeline.setIncidents(SAMPLE_INCIDENTS);
 
@@ -132,7 +130,6 @@ describe('RxJS Search Pipeline (debounceTime, distinctUntilChanged, switchMap)',
     assert.equal(latest[0]?.id, 'test-perpus');
 
     pipeline.setSeverityFilter('tinggi');
-    pipeline.setOnlyEvacuation(true);
     await wait(15);
     assert.equal(latest.length, 2);
 

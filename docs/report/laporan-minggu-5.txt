@@ -147,15 +147,33 @@ C. Optimasi Performa 16-Millisecond Mandate (60 FPS)
       `removeClippedSubviews` pada Android) untuk menjaga waktu kerja JS per
       frame tetap di bawah 16,67 ms.
 
-D. Dokumentasi Architect's Audit Checklist & Refleksi Nilai AIK
+D. Penyederhanaan Basis Data 3NF (8 Tabel), Multi-Foto Publik, & Profil/Settings
    File terkait:
-   - docs/ARCHITECTS_AUDIT.md
+   - docs/ERD.md & docs/ARCHITECTS_AUDIT.md
+   - supabase/migrations/20261208143000_simplify_3nf_schema.sql
+   - supabase/seed.sql & scripts/cleanup-test-data.sql
+   - lib/actions/incident.actions.ts & lib/actions/profile.actions.ts
+   - app/(tabs)/profile.tsx, app/settings.tsx, app/profile/edit.tsx, app/user/[id].tsx
+   - components/profile/ProfileShowcaseView.tsx
+   - components/reports/SubmittedReportCard.tsx
 
    Hasil pekerjaan:
-   1) Menyusun dokumen matriks audit arsitektur lengkap untuk referensi Bab III
-      dan Bab IV laporan akhir proyek, memuat tabel verifikasi Check 1, Check 2,
-      Check 3 (Zero Memory Leak Matrix), strategi 16ms Profiling, serta refleksi
-      rekayasa berbasis nilai AIK (Ikhlas, Itqan, Amanah).
+   1) Menyederhanakan skema Supabase dari 17 tabel menjadi 8 tabel ternormalisasi
+      3NF (`profiles`, `roles`, `user_roles`, `app_settings`, `incidents`,
+      `incident_photos`, `incident_confirmations`, `status_events`) beserta
+      backfill data aman dan penghapusan fitur/kolom `blocks_evacuation`.
+   2) Mengaktifkan unggah multi-foto (hingga 5 foto) dan penggabungan foto
+      bukti tambahan maupun foto bukti selesai (`photo_type = 'resolution'`)
+      oleh mahasiswa maupun staf/admin dengan perhitungan ambang suara
+      terpusat di `incidents_feed_view` + `app_settings`.
+   3) Memisahkan tampilan Profil gaya Instagram (bio + statistik + grid foto
+      kontribusi di `profile.tsx`, `profile/edit.tsx`, dan profil publik
+      `user/[id].tsx`) dari halaman Pengaturan (`app/settings.tsx`) yang
+      memuat Tema, Simulasi Offline, Izin Perangkat, dan Panel Admin.
+   4) Memperbarui kartu tab Aktivitas (`SubmittedReportCard`) dengan progress
+      bar langsung menuju Terverifikasi dan Selesai dari `incidents_feed_view`.
+   5) Menyusun dokumen matriks audit arsitektur lengkap di
+      `docs/ARCHITECTS_AUDIT.md` untuk referensi Bab III dan Bab IV laporan akhir.
 
 --------------------------------------------------------------------------------
 4. HASIL PENGUJIAN & VERIFIKASI KODE

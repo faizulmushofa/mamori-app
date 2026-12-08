@@ -39,7 +39,6 @@ const SAMPLE_INCIDENT: IncidentItem = {
   confirmationsCount: 12,
   commentsCount: 3,
   photoUrl: 'https://example.supabase.co/storage/v1/object/public/report-photos/1.jpg',
-  evacuationBarrier: true,
 };
 
 describe('Zero Memory Leak — Sesi Pelacakan GPS Asinkron (createLocationTrackingSession)', () => {
