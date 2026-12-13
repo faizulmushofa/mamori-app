@@ -1,6 +1,7 @@
 import { useStore } from 'zustand';
 import { createMamoriStore, type MamoriState } from './createMamoriStore';
 import {
+  addIncidentPhotoToSupabase,
   fetchIncidentsWithFallback,
   submitIncidentToSupabase,
   toggleIncidentConfirmationRemote,
@@ -20,6 +21,7 @@ import { deleteDraft, listDrafts } from '../lib/actions/draft.actions';
 export const mamoriStore = createMamoriStore({
   fetchIncidents: fetchIncidentsWithFallback,
   submitIncidentRemote: submitIncidentToSupabase,
+  addIncidentPhotoRemote: addIncidentPhotoToSupabase,
   toggleUpvoteRemote: toggleIncidentConfirmationRemote,
   saveCachedIncidents,
   loadCachedUpvotes,

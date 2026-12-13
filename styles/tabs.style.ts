@@ -1,31 +1,37 @@
 import { StyleSheet } from 'react-native';
-import { radii, type ThemeColors } from './theme';
+import { shadows, type ThemeColors } from './theme';
 
 export const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-  tabBar: {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.hairline,
-    borderTopWidth: 1,
-    paddingTop: 6,
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  createButtonWrapper: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  createButtonBox: {
-    width: 42,
-    height: 34,
-    borderRadius: radii.md,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  buttonPressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.96 }],
-  },
+    tabBar: {
+      position: 'absolute',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderTopColor: colors.border,
+      borderWidth: 1,
+      borderTopWidth: 1,
+      ...shadows.lg,
+    },
+    tabItem: {
+      height: '100%',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    createButtonWrapper: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    createButtonBox: {
+      width: 46,
+      height: 36,
+      borderRadius: 14,
+      backgroundColor: colors.primary,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    buttonPressed: {
+      opacity: 0.75,
+      transform: [{ scale: 0.94 }],
+    },
   });

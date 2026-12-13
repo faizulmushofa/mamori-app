@@ -1,17 +1,17 @@
 import { StyleSheet } from 'react-native';
-import { spacing, typography, type ThemeColors } from './theme';
+import { font, spacing, type ThemeColors } from './theme';
 
 export const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     syncingContainer: {
-      backgroundColor: '#1E293B',
+      backgroundColor: '#18181B',
       paddingHorizontal: spacing.lg,
       paddingTop: 8,
       paddingBottom: 6,
       gap: 6,
     },
     completedContainer: {
-      backgroundColor: '#059669',
+      backgroundColor: '#16A34A',
       paddingHorizontal: spacing.lg,
       paddingVertical: 8,
       flexDirection: 'row',
@@ -27,9 +27,9 @@ export const createStyles = (colors: ThemeColors) =>
       justifyContent: 'space-between',
     },
     offlineContainer: {
-      backgroundColor: colors.surfaceMuted,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      backgroundColor: colors.surfaceSubtle,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.hairline,
       paddingHorizontal: spacing.lg,
       paddingVertical: 7,
       flexDirection: 'row',
@@ -43,25 +43,25 @@ export const createStyles = (colors: ThemeColors) =>
       flex: 1,
     },
     inverseText: {
+      ...font.semibold,
       fontSize: 12,
-      fontWeight: typography.weight.semibold,
       color: colors.textOnAccent,
       flexShrink: 1,
     },
     offlineText: {
+      ...font.medium,
       fontSize: 12,
-      fontWeight: typography.weight.semibold,
       color: colors.textMain,
       flexShrink: 1,
     },
     progressTrack: {
       height: 2,
-      backgroundColor: 'rgba(255,255,255,0.22)',
+      backgroundColor: 'rgba(255,255,255,0.2)',
       borderRadius: 1,
       overflow: 'hidden',
     },
     progressFill: {
       height: '100%',
-      backgroundColor: '#60A5FA',
+      backgroundColor: '#FFFFFF',
     },
   });

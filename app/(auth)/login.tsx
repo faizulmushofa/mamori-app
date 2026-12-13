@@ -5,8 +5,6 @@ import {
   TextInput,
   Pressable,
   ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from 'react-native';
@@ -14,8 +12,18 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
-import { createStyles } from '../../styles/auth.style';
-import { supabase } from '../../lib/supabase';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
+import { compactAuthStyles, createStyles } from '../../styles/auth.style';
+import { MamoriLogo } from '../../components/common/MamoriLogo';
+import { StickySubmitBar } from '../../components/auth/StickySubmitBar';
+import { GOOGLE_SIGN_IN_ENABLED } from '../../lib/auth/auth.config';
+import { isRunningInExpoGo } from '../../lib/auth/auth.environment';
+import { signInWithGoogle, signInWithPassword } from '../../lib/actions/auth.actions';
+import { useKeyboardAwareScroll } from '../../hooks/useKeyboardAwareScroll';
+import Constants from 'expo-constants';
+
+/** Kunci unik field agar posisi & fokus dapat dilacak. */
+type FieldKey = 'email' | 'password';
 
 /**
  * Layar Masuk / Autentikasi Pengguna (PRD F-91)
@@ -25,7 +33,16 @@ export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { authMaxWidth, isCompactHeight } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
+
+  // Layar pendek memakai spacing & tinggi field yang lebih ringkas.
+  const compact = isCompactHeight;
+  const c = compact ? compactAuthStyles : null;
+
+  // Google OAuth butuh deep link `mamori://` yang tidak tersedia di Expo Go.
+  const inExpoGo = isRunningInExpoGo(Constants.appOwnership ?? null);
+  const canUseGoogle = GOOGLE_SIGN_IN_ENABLED && !inExpoGo;
 
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -33,90 +50,86 @@ export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Jaga field yang difokuskan tetap terlihat di atas keyboard (iOS & Android).
+  const {
+    scrollRef,
+    keyboardPadding,
+    isKeyboardVisible,
+    handleViewportLayout,
+    handleScroll,
+    registerField,
+    registerFocus,
+  } = useKeyboardAwareScroll<FieldKey>({ compensatePadding: true });
+
   const handleEmailSignIn = async () => {
     if (!email.trim() || !password.trim()) {
       setErrorMessage('Email dan kata sandi wajib diisi.');
       return;
     }
 
-    try {
-      setIsLoading(true);
-      setErrorMessage(null);
+    setIsLoading(true);
+    setErrorMessage(null);
 
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
+    const result = await signInWithPassword({ email, password });
 
-      if (error) {
-        setErrorMessage(
-          error.message || 'Gagal masuk. Periksa kembali kredensial Anda.'
-        );
-        return;
-      }
+    setIsLoading(false);
 
-      router.replace('/(tabs)');
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Terjadi kesalahan sistem.');
-    } finally {
-      setIsLoading(false);
+    if (!result.ok) {
+      setErrorMessage(result.message);
+      return;
     }
+
+    router.replace('/(tabs)');
   };
 
   const handleGoogleSignIn = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMessage(null);
+    setIsLoading(true);
+    setErrorMessage(null);
 
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: 'mamori://auth/callback',
-        },
-      });
+    const result = await signInWithGoogle();
 
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
+    setIsLoading(false);
 
-      if (data?.url) {
-        Alert.alert(
-          'Google Sign-In',
-          'Mengarahkan ke akun Google untuk otentikasi aman...'
-        );
-      }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal menginisiasi Google OAuth.');
-    } finally {
-      setIsLoading(false);
+    if (!result.ok) {
+      setErrorMessage(result.message);
+      return;
     }
+
+    router.replace('/(tabs)');
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.container}
-    >
+    <View style={styles.container}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.centeredScrollContent,
-          { paddingTop: Math.max(insets.top, 20) },
+          {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom:
+              Math.max(insets.bottom, 16) + styles.centeredScrollContent.paddingBottom,
+          },
+          // Saat keyboard tampil: jangan pusatkan konten, dan beri ruang ekstra
+          // sebesar tinggi keyboard untuk Android yang viewport-nya tidak menyusut.
+          keyboardPadding > 0 && {
+            paddingBottom: keyboardPadding + 32,
+            justifyContent: 'flex-start',
+          },
         ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         showsVerticalScrollIndicator={false}
+        onLayout={handleViewportLayout}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
       >
-        <View style={styles.brandHeader}>
-          <View style={styles.logoBox}>
-            <Ionicons
-              name="shield-checkmark"
-              size={28}
-              color={colors.textInverse}
-            />
-          </View>
-          <Text style={styles.brandWordmark}>Mamori</Text>
+        <View style={{ width: '100%', maxWidth: authMaxWidth, alignSelf: 'center' }}>
+        <View style={[styles.brandHeader, c?.brandHeaderCompact]}>
+          <MamoriLogo size="lg" />
           <Text style={styles.brandSubtitle}>
-            Pelaporan Infrastruktur & Kesiapsiagaan Kampus UMM
+            Masuk untuk melaporkan kondisi fasilitas dan memantau jalur aman kampus UMM.
           </Text>
         </View>
 
@@ -127,10 +140,10 @@ export default function LoginScreen() {
           </View>
         )}
 
-        <View style={styles.formStack}>
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Email Kampus / Akun</Text>
-            <View style={styles.inputRow}>
+        <View style={[styles.formStack, c?.formStackCompact]}>
+          <View style={[styles.fieldGroup, c?.fieldGroupCompact]} onLayout={registerField('email')}>
+            <Text style={[styles.fieldLabel, c?.fieldLabelCompact]}>Email Kampus / Akun</Text>
+            <View style={[styles.inputRow, c?.inputRowCompact]}>
               <Ionicons
                 name="mail-outline"
                 size={18}
@@ -145,13 +158,15 @@ export default function LoginScreen() {
                 autoCapitalize="none"
                 keyboardType="email-address"
                 autoComplete="email"
+                onFocus={registerFocus('email')}
+                returnKeyType="next"
               />
             </View>
           </View>
 
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Kata Sandi</Text>
-            <View style={styles.inputRow}>
+          <View style={[styles.fieldGroup, c?.fieldGroupCompact]} onLayout={registerField('password')}>
+            <Text style={[styles.fieldLabel, c?.fieldLabelCompact]}>Kata Sandi</Text>
+            <View style={[styles.inputRow, c?.inputRowCompact]}>
               <Ionicons
                 name="lock-closed-outline"
                 size={18}
@@ -164,6 +179,9 @@ export default function LoginScreen() {
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
+                onFocus={registerFocus('password')}
+                returnKeyType="done"
+                onSubmitEditing={handleEmailSignIn}
               />
               <Pressable
                 onPress={() => setShowPassword((prev) => !prev)}
@@ -178,21 +196,25 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.primaryBtn,
-              isLoading && styles.disabled,
-              pressed && styles.pressed,
-            ]}
-            disabled={isLoading}
-            onPress={handleEmailSignIn}
-          >
-            {isLoading ? (
-              <ActivityIndicator size="small" color={colors.textInverse} />
-            ) : (
-              <Text style={styles.primaryBtnText}>Masuk ke Akun</Text>
-            )}
-          </Pressable>
+          {/* Saat keyboard terbuka, aksi utama dipindah ke sticky bar di bawah. */}
+          {!isKeyboardVisible && (
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                c?.primaryBtnCompact,
+                isLoading && styles.disabled,
+                pressed && styles.pressed,
+              ]}
+              disabled={isLoading}
+              onPress={handleEmailSignIn}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={colors.textInverse} />
+              ) : (
+                <Text style={styles.primaryBtnText}>Masuk ke Akun</Text>
+              )}
+            </Pressable>
+          )}
 
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
@@ -200,18 +222,29 @@ export default function LoginScreen() {
             <View style={styles.dividerLine} />
           </View>
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.outlineBtn,
-              isLoading && styles.disabled,
-              pressed && styles.pressed,
-            ]}
-            disabled={isLoading}
-            onPress={handleGoogleSignIn}
-          >
-            <Ionicons name="logo-google" size={17} color={colors.textMain} />
-            <Text style={styles.outlineBtnText}>Lanjutkan dengan Google</Text>
-          </Pressable>
+          {canUseGoogle ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.outlineBtn,
+                isLoading && styles.disabled,
+                pressed && styles.pressed,
+              ]}
+              disabled={isLoading}
+              onPress={handleGoogleSignIn}
+            >
+              <Ionicons name="logo-google" size={17} color={colors.textMain} />
+              <Text style={styles.outlineBtnText}>Lanjutkan dengan Google</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.googleDisabledNotice}>
+              <Ionicons name="information-circle-outline" size={15} color={colors.textMuted} />
+              <Text style={styles.googleDisabledText}>
+                {GOOGLE_SIGN_IN_ENABLED
+                  ? 'Masuk dengan Google memerlukan development build (npx expo run:android), tidak tersedia di Expo Go. Gunakan email dan kata sandi kampus.'
+                  : 'Masuk dengan Google belum tersedia. Gunakan email dan kata sandi kampus.'}
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.footer}>
@@ -223,13 +256,25 @@ export default function LoginScreen() {
           </View>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tetap jelajahi sebagai tamu"
             style={({ pressed }) => [styles.guestBtn, pressed && styles.pressed]}
             onPress={() => router.replace('/(tabs)')}
           >
             <Text style={styles.guestBtnText}>Tetap Jelajahi sebagai Tamu</Text>
           </Pressable>
         </View>
+        </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+
+      {isKeyboardVisible && (
+        <StickySubmitBar
+          label="Masuk ke Akun"
+          onPress={handleEmailSignIn}
+          isLoading={isLoading}
+          bottomInset={0}
+        />
+      )}
+    </View>
   );
 }

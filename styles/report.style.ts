@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { radii, spacing, typography, type ThemeColors } from './theme';
+import { font, radii, spacing, type ThemeColors } from './theme';
 
 export const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
@@ -11,9 +11,9 @@ export const createStyles = (colors: ThemeColors) =>
       flex: 1,
       marginHorizontal: 6,
       marginTop: 4,
-      borderRadius: 24,
+      borderRadius: 22,
       overflow: 'hidden',
-      backgroundColor: '#0B0F17',
+      backgroundColor: '#0A0A0A',
       position: 'relative',
       justifyContent: 'center',
       alignItems: 'center',
@@ -63,25 +63,23 @@ export const createStyles = (colors: ThemeColors) =>
       backgroundColor: 'rgba(255, 255, 255, 0.22)',
     },
     glassPillLabel: {
+      ...font.semibold,
       fontSize: 11.5,
-      fontWeight: typography.weight.semibold,
       color: colors.textOnAccent,
     },
     campusLockPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor: 'rgba(15, 23, 42, 0.58)',
-      borderWidth: 1,
-      borderColor: 'rgba(255, 255, 255, 0.18)',
+      backgroundColor: 'rgba(10, 10, 10, 0.58)',
       borderRadius: radii.full,
       paddingHorizontal: 10,
-      paddingVertical: 7,
+      paddingVertical: 6,
       maxWidth: 132,
     },
     campusLockText: {
+      ...font.semibold,
       fontSize: 11,
-      fontWeight: typography.weight.semibold,
       color: colors.textOnAccent,
     },
     permissionFallback: {
@@ -101,13 +99,14 @@ export const createStyles = (colors: ThemeColors) =>
       marginBottom: 4,
     },
     permissionTitle: {
+      ...font.bold,
       fontSize: 17,
-      fontWeight: typography.weight.bold,
       color: colors.textOnAccent,
       marginTop: 4,
       letterSpacing: -0.2,
     },
     permissionDesc: {
+      ...font.regular,
       fontSize: 13,
       color: 'rgba(255,255,255,0.72)',
       textAlign: 'center',
@@ -121,8 +120,8 @@ export const createStyles = (colors: ThemeColors) =>
       borderRadius: radii.full,
     },
     grantBtnText: {
+      ...font.bold,
       fontSize: 13,
-      fontWeight: typography.weight.bold,
       color: '#0F172A',
     },
     gridOverlay: {
@@ -205,16 +204,14 @@ export const createStyles = (colors: ThemeColors) =>
       backgroundColor: '#22C55E',
     },
     liveGpsText: {
+      ...font.medium,
       fontSize: 11,
       color: colors.textOnAccent,
-      fontWeight: typography.weight.medium,
     },
     zoomPillRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: 'rgba(15, 23, 42, 0.68)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.14)',
+      backgroundColor: 'rgba(10, 10, 10, 0.65)',
       borderRadius: radii.full,
       padding: 3,
       gap: 2,
@@ -228,8 +225,8 @@ export const createStyles = (colors: ThemeColors) =>
       backgroundColor: 'rgba(255, 255, 255, 0.24)',
     },
     zoomChipText: {
+      ...font.semibold,
       fontSize: 11,
-      fontWeight: typography.weight.semibold,
       color: 'rgba(255,255,255,0.75)',
     },
     zoomChipTextActive: {
@@ -243,8 +240,8 @@ export const createStyles = (colors: ThemeColors) =>
       backgroundColor: '#000000',
     },
     shutterHint: {
+      ...font.medium,
       fontSize: 11.5,
-      fontWeight: typography.weight.medium,
       color: 'rgba(255,255,255,0.62)',
       letterSpacing: 0.2,
     },
@@ -306,17 +303,17 @@ export const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: spacing.lg,
-      paddingBottom: 12,
-      borderBottomWidth: 1,
+      paddingBottom: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.background,
     },
     headerBackBtn: {
       padding: 4,
     },
     composerHeaderTitle: {
+      ...font.bold,
       fontSize: 16,
-      fontWeight: typography.weight.bold,
       color: colors.textMain,
       letterSpacing: -0.2,
     },
@@ -324,12 +321,12 @@ export const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: 14,
       paddingVertical: 6,
       borderRadius: radii.full,
-      backgroundColor: colors.verified,
+      backgroundColor: colors.primary,
     },
     headerShareText: {
+      ...font.semibold,
       fontSize: 13,
-      fontWeight: typography.weight.bold,
-      color: colors.textOnAccent,
+      color: colors.textInverse,
     },
     composerScroll: {
       paddingBottom: 32,
@@ -357,16 +354,17 @@ export const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
     },
     authorAvatarText: {
+      ...font.bold,
       fontSize: 12,
-      fontWeight: typography.weight.bold,
       color: colors.textMain,
     },
     authorBannerName: {
+      ...font.semibold,
       fontSize: 13.5,
-      fontWeight: typography.weight.semibold,
       color: colors.textMain,
     },
     authorBannerSub: {
+      ...font.regular,
       fontSize: 11.5,
       color: colors.textMuted,
     },
@@ -393,11 +391,12 @@ export const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: 24,
     },
     heroNoPhotoTitle: {
+      ...font.semibold,
       fontSize: 14,
-      fontWeight: typography.weight.semibold,
       color: colors.textMain,
     },
     heroNoPhotoSub: {
+      ...font.regular,
       fontSize: 12,
       color: colors.textMuted,
       textAlign: 'center',
@@ -415,8 +414,8 @@ export const createStyles = (colors: ThemeColors) =>
       borderRadius: radii.full,
     },
     retakeFloatingText: {
+      ...font.semibold,
       fontSize: 11.5,
-      fontWeight: typography.weight.semibold,
       color: colors.textOnAccent,
     },
     heroGpsPill: {
@@ -432,25 +431,26 @@ export const createStyles = (colors: ThemeColors) =>
       borderRadius: radii.full,
     },
     heroGpsText: {
+      ...font.medium,
       fontSize: 11,
-      fontWeight: typography.weight.medium,
       color: colors.textOnAccent,
     },
     captionBlock: {
       paddingHorizontal: spacing.lg,
       paddingTop: 14,
       paddingBottom: 12,
-      borderBottomWidth: 1,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
     },
     titleInput: {
+      ...font.bold,
       fontSize: 16.5,
-      fontWeight: typography.weight.bold,
       color: colors.textMain,
       paddingVertical: 4,
       marginBottom: 4,
     },
     descInput: {
+      ...font.regular,
       fontSize: 14,
       color: colors.textBody,
       minHeight: 72,
@@ -470,25 +470,26 @@ export const createStyles = (colors: ThemeColors) =>
       borderColor: colors.dangerBorder,
     },
     duplicateTitle: {
+      ...font.bold,
       fontSize: 12.5,
-      fontWeight: typography.weight.bold,
       color: colors.danger,
     },
     duplicateDesc: {
+      ...font.regular,
       fontSize: 12,
       color: colors.textBody,
       marginTop: 1,
     },
     duplicateLink: {
+      ...font.bold,
       fontSize: 12.5,
-      fontWeight: typography.weight.bold,
       color: colors.danger,
       paddingLeft: 6,
     },
     formSection: {
       paddingHorizontal: spacing.lg,
       paddingVertical: 14,
-      borderBottomWidth: 1,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
     },
     inlineRow: {
@@ -512,28 +513,28 @@ export const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
     },
     rowLabel: {
+      ...font.semibold,
       fontSize: 14,
-      fontWeight: typography.weight.semibold,
       color: colors.textMain,
     },
     rowSublabel: {
+      ...font.regular,
       fontSize: 12,
       color: colors.textMuted,
       marginTop: 2,
       lineHeight: 17,
     },
     coordsValue: {
+      ...font.regular,
       fontSize: 12,
-      fontFamily: typography.fontFamily.mono,
-      color: colors.secondary,
+      fontVariant: ['tabular-nums'],
+      color: colors.textMuted,
       marginTop: 1,
     },
     sectionLabel: {
-      fontSize: 12.5,
-      fontWeight: typography.weight.bold,
+      ...font.semibold,
+      fontSize: 13,
       color: colors.textMuted,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
       marginBottom: 10,
     },
     chipsScroll: {
@@ -545,23 +546,20 @@ export const createStyles = (colors: ThemeColors) =>
       gap: 6,
       paddingHorizontal: 13,
       paddingVertical: 8,
-      borderRadius: radii.full,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
+      borderRadius: radii.md,
+      backgroundColor: colors.surfaceSubtle,
     },
     topicChipSelected: {
       backgroundColor: colors.primary,
-      borderColor: colors.primary,
     },
     topicChipText: {
+      ...font.medium,
       fontSize: 13,
-      fontWeight: typography.weight.medium,
       color: colors.textBody,
     },
     topicChipTextSelected: {
+      ...font.semibold,
       color: colors.textInverse,
-      fontWeight: typography.weight.semibold,
     },
     severitySegmented: {
       flexDirection: 'row',
@@ -571,17 +569,14 @@ export const createStyles = (colors: ThemeColors) =>
       flex: 1,
       height: 40,
       borderRadius: radii.md,
-      borderWidth: 1,
-      borderColor: colors.border,
       flexDirection: 'row',
       gap: 6,
       justifyContent: 'center',
       alignItems: 'center',
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surfaceSubtle,
     },
     severityBtnSelected: {
       backgroundColor: colors.primary,
-      borderColor: colors.primary,
     },
     severityDot: {
       width: 7,
@@ -589,37 +584,36 @@ export const createStyles = (colors: ThemeColors) =>
       borderRadius: 3.5,
     },
     severityBtnText: {
+      ...font.medium,
       fontSize: 13,
-      fontWeight: typography.weight.medium,
       color: colors.textBody,
     },
     severityBtnTextSelected: {
+      ...font.semibold,
       color: colors.textInverse,
-      fontWeight: typography.weight.semibold,
     },
     composerFooter: {
       flexDirection: 'row',
       gap: 10,
       paddingHorizontal: spacing.lg,
       paddingTop: 12,
-      borderTopWidth: 1,
+      borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.hairline,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.background,
     },
     draftOutlineBtn: {
       flex: 1,
       height: 46,
       borderRadius: radii.md,
-      borderWidth: 1,
-      borderColor: colors.borderDark,
+      backgroundColor: colors.surfaceSubtle,
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
       gap: 6,
     },
     draftOutlineText: {
-      fontSize: 13.5,
-      fontWeight: typography.weight.semibold,
+      ...font.semibold,
+      fontSize: 14,
       color: colors.textMain,
     },
     publishSolidBtn: {
@@ -633,8 +627,8 @@ export const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
     },
     publishSolidText: {
+      ...font.semibold,
       fontSize: 14,
-      fontWeight: typography.weight.bold,
       color: colors.textInverse,
     },
     pressed: {

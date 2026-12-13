@@ -24,7 +24,6 @@ const TEST_INCIDENTS: IncidentItem[] = [
     reporterName: 'Rani Pratama',
     createdAt: '2026-12-07T02:00:00Z',
     updatedAt: '2026-12-07T02:30:00Z',
-    evacuationBarrier: true,
     confirmationsCount: 14,
   },
 ];
@@ -47,9 +46,12 @@ function createTestStore(initialDrafts: ReportDraft[] = []) {
         syncedRemotely: true,
       };
     },
-    toggleUpvoteRemote: async (id) => ({
-      upvoted: true,
+    toggleUpvoteRemote: async (_id, voteType) => ({
+      upvoted: voteType !== 'resolved',
+      resolvedVoted: voteType === 'resolved',
       confirmationsCount: 25,
+      resolveVotesCount: voteType === 'resolved' ? 2 : 0,
+      status: voteType === 'resolved' ? 'selesai' : undefined,
     }),
     saveCachedIncidents: async () => {},
     loadCachedUpvotes: async () => ({ ...cachedUpvotes }),
@@ -100,7 +102,6 @@ describe('Zustand UDF Store — Immutability, Optimistic Upvote & Offline Auto-S
       category: 'listrik',
       description: 'Lampu Selasar GKB 1 Mati\nKondisi gelap saat hujan deras',
       severity: 'sedang',
-      blocksEvacuation: false,
       photo: {
         id: 'photo-1',
         fileName: 'bukti.jpg',
@@ -168,7 +169,6 @@ describe('Mapper PostGIS View -> IncidentItem UI', () => {
         category: 'disaster_risk',
         severity: 'high',
         status: 'verified',
-        blocks_evacuation: true,
         location_label: 'GKB III UMM',
         latitude: -7.91942,
         longitude: 112.59552,
@@ -176,8 +176,30 @@ describe('Mapper PostGIS View -> IncidentItem UI', () => {
         reporter_avatar_url: null,
         verification_source: 'resmi',
         photo_storage_path: 'user-1/photo-abc.jpg',
+        photos: [
+          {
+            id: 'p-1',
+            storage_path: 'user-1/photo-abc.jpg',
+            photo_type: 'evidence',
+            uploaded_by: 'user-1',
+            uploader_name: 'Rani Pratama',
+            uploaded_at: '2026-12-07T03:00:00Z',
+          },
+          {
+            id: 'p-2',
+            storage_path: 'user-2/photo-fix.jpg',
+            photo_type: 'resolution',
+            uploaded_by: 'user-2',
+            uploader_name: 'Budi',
+            uploaded_at: '2026-12-07T04:00:00Z',
+          },
+        ],
         confirmations_count: 8,
-        comments_count: 2,
+        resolve_votes_count: 1,
+        has_resolution_photo: true,
+        verify_target: 3,
+        resolve_target: 2,
+        comments_count: 1,
         created_at: '2026-12-07T03:00:00Z',
         updated_at: '2026-12-07T03:10:00Z',
       },
@@ -192,6 +214,15 @@ describe('Mapper PostGIS View -> IncidentItem UI', () => {
       mapped.photoUrl,
       'https://example.supabase.co/storage/v1/object/public/report-photos/user-1/photo-abc.jpg'
     );
+    assert.equal(
+      mapped.afterPhotoUrl,
+      'https://example.supabase.co/storage/v1/object/public/report-photos/user-2/photo-fix.jpg'
+    );
+    assert.equal(mapped.photos?.length, 2);
+    assert.equal(mapped.verifyTarget, 3);
+    assert.equal(mapped.resolveTarget, 2);
+    assert.equal(mapped.resolveVotesCount, 1);
+    assert.equal(mapped.hasResolutionPhoto, true);
     assert.equal(mapped.confirmationsCount, 8);
   });
 });

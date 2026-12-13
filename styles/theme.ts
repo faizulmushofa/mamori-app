@@ -5,6 +5,9 @@ export interface ThemeColors {
   primary: string;
   primaryLight: string;
   primaryHover: string;
+  accent: string;
+  accentLight: string;
+  accentBorder: string;
   secondary: string;
   verified: string;
   verifiedLight: string;
@@ -47,104 +50,109 @@ export interface ThemeColors {
 }
 
 /**
- * Palet Mode Terang (Light) — Clean Editorial High-Contrast
+ * Light Mode — Native Minimalist Neutral (Instagram / Threads / Linear Mobile)
+ * Putih bersih tajam, surface sekunder soft-fill tanpa border kasar, 95% monokrom.
  */
 export const lightColors: ThemeColors = {
-  primary: '#0F172A',
-  primaryLight: '#F1F5F9',
-  primaryHover: '#1E293B',
-  secondary: '#475569',
-  verified: '#2563EB',
-  verifiedLight: '#EFF6FF',
+  primary: '#0A0A0A',
+  primaryLight: '#F4F4F5',
+  primaryHover: '#27272A',
+  accent: '#0A0A0A',
+  accentLight: '#F4F4F5',
+  accentBorder: '#E4E4E7',
+  secondary: '#52525B',
+  verified: '#0095F6',
+  verifiedLight: '#F0F9FF',
 
-  danger: '#DC2626',
-  dangerLight: '#FEF2F2',
-  dangerBorder: '#FECACA',
+  danger: '#E11D48',
+  dangerLight: '#FFF1F2',
+  dangerBorder: '#FFE4E6',
   warning: '#D97706',
   warningLight: '#FFFBEB',
-  success: '#059669',
-  successLight: '#ECFDF5',
-  successBorder: '#A7F3D0',
-  info: '#2563EB',
+  success: '#16A34A',
+  successLight: '#F0FDF4',
+  successBorder: '#DCFCE7',
+  info: '#0095F6',
 
   background: '#FFFFFF',
   surface: '#FFFFFF',
-  surfaceSubtle: '#F8FAFC',
-  surfaceMuted: '#F1F5F9',
-  floatingSurface: 'rgba(255, 255, 255, 0.95)',
-  hairline: '#F1F5F9',
-  border: '#E2E8F0',
-  borderDark: '#CBD5E1',
+  surfaceSubtle: '#F4F4F5',
+  surfaceMuted: '#EFEFF1',
+  floatingSurface: 'rgba(255, 255, 255, 0.96)',
+  hairline: '#EFEFEF',
+  border: '#E4E4E7',
+  borderDark: '#D4D4D8',
 
-  textMain: '#0F172A',
-  textBody: '#334155',
-  textMuted: '#64748B',
-  textLight: '#94A3B8',
+  textMain: '#0A0A0A',
+  textBody: '#27272A',
+  textMuted: '#71717A',
+  textLight: '#A1A1AA',
   textInverse: '#FFFFFF',
   textOnAccent: '#FFFFFF',
 
-  overlay: 'rgba(15, 23, 42, 0.5)',
-  glassDark: 'rgba(15, 23, 42, 0.78)',
-  radiusCircle: 'rgba(220, 38, 38, 0.14)',
-  radiusStroke: 'rgba(220, 38, 38, 0.82)',
+  overlay: 'rgba(0, 0, 0, 0.45)',
+  glassDark: 'rgba(10, 10, 10, 0.72)',
+  radiusCircle: 'rgba(225, 29, 72, 0.12)',
+  radiusStroke: 'rgba(225, 29, 72, 0.80)',
 
-  // Garis poligon denah kampus biru elektrik kontras tinggi agar terlihat jelas di peta terang/OSM
   mapBoundaryStroke: '#2563EB',
-  mapBoundaryFill: 'rgba(37, 99, 235, 0.12)',
-  mapUserDot: '#2563EB',
-  mapUserHalo: 'rgba(37, 99, 235, 0.22)',
+  mapBoundaryFill: 'rgba(37, 99, 235, 0.10)',
+  mapUserDot: '#0095F6',
+  mapUserHalo: 'rgba(0, 149, 246, 0.22)',
 };
 
 /**
- * Palet Mode Gelap (Dark) — High-Contrast Night Slate
+ * Dark Mode — True Native OLED / Neutral Dark (#0A0A0A / #141416)
+ * Netral murni tanpa tint biru SaaS maupun coklat kusam.
  */
 export const darkColors: ThemeColors = {
-  primary: '#F8FAFC',
-  primaryLight: '#1E293B',
-  primaryHover: '#E2E8F0',
-  secondary: '#94A3B8',
-  verified: '#60A5FA',
-  verifiedLight: 'rgba(59, 130, 246, 0.2)',
+  primary: '#FAFAFA',
+  primaryLight: '#1C1C1F',
+  primaryHover: '#E4E4E7',
+  accent: '#FAFAFA',
+  accentLight: '#1C1C1F',
+  accentBorder: '#27272A',
+  secondary: '#A1A1AA',
+  verified: '#38BDF8',
+  verifiedLight: 'rgba(56, 189, 248, 0.14)',
 
-  danger: '#F87171',
-  dangerLight: 'rgba(239, 68, 68, 0.16)',
-  dangerBorder: 'rgba(248, 113, 113, 0.45)',
+  danger: '#FB7185',
+  dangerLight: 'rgba(251, 113, 133, 0.14)',
+  dangerBorder: 'rgba(251, 113, 133, 0.30)',
   warning: '#FBBF24',
-  warningLight: 'rgba(245, 158, 11, 0.16)',
-  success: '#34D399',
-  successLight: 'rgba(16, 185, 129, 0.16)',
-  successBorder: 'rgba(52, 211, 153, 0.42)',
-  info: '#60A5FA',
+  warningLight: 'rgba(251, 191, 36, 0.14)',
+  success: '#4ADE80',
+  successLight: 'rgba(74, 222, 128, 0.14)',
+  successBorder: 'rgba(74, 222, 128, 0.28)',
+  info: '#38BDF8',
 
-  background: '#090D16',
-  surface: '#111827',
-  surfaceSubtle: '#161F30',
-  surfaceMuted: '#1E293B',
-  floatingSurface: 'rgba(17, 24, 39, 0.94)',
-  hairline: '#1E293B',
-  border: '#273244',
-  borderDark: '#37455B',
+  background: '#0A0A0A',
+  surface: '#121214',
+  surfaceSubtle: '#1A1A1D',
+  surfaceMuted: '#222226',
+  floatingSurface: 'rgba(18, 18, 20, 0.96)',
+  hairline: '#1F1F22',
+  border: '#27272A',
+  borderDark: '#3F3F46',
 
-  textMain: '#F8FAFC',
-  textBody: '#CBD5E1',
-  textMuted: '#94A3B8',
-  textLight: '#64748B',
-  textInverse: '#090D16',
+  textMain: '#FAFAFA',
+  textBody: '#D4D4D8',
+  textMuted: '#8E8E93',
+  textLight: '#636366',
+  textInverse: '#0A0A0A',
   textOnAccent: '#FFFFFF',
 
-  overlay: 'rgba(2, 6, 23, 0.72)',
-  glassDark: 'rgba(9, 13, 22, 0.82)',
-  radiusCircle: 'rgba(248, 113, 113, 0.18)',
-  radiusStroke: 'rgba(248, 113, 113, 0.9)',
+  overlay: 'rgba(0, 0, 0, 0.72)',
+  glassDark: 'rgba(10, 10, 10, 0.80)',
+  radiusCircle: 'rgba(251, 113, 133, 0.16)',
+  radiusStroke: 'rgba(251, 113, 133, 0.85)',
 
-  // Garis poligon denah kampus sky cyan menyala agar kontras tajam di peta gelap maupun satelit
   mapBoundaryStroke: '#38BDF8',
-  mapBoundaryFill: 'rgba(56, 189, 248, 0.16)',
+  mapBoundaryFill: 'rgba(56, 189, 248, 0.14)',
   mapUserDot: '#38BDF8',
-  mapUserHalo: 'rgba(56, 189, 248, 0.26)',
+  mapUserHalo: 'rgba(56, 189, 248, 0.24)',
 };
 
-/** Alias default (light) untuk kompatibilitas modul non-hook */
 export const colors: ThemeColors = lightColors;
 
 export function getThemeColors(mode: ResolvedTheme): ThemeColors {
@@ -162,21 +170,40 @@ export const spacing = {
 } as const;
 
 export const radii = {
-  xs: 4,
+  xs: 6,
   sm: 8,
-  md: 10,
+  md: 12,
   lg: 14,
   xl: 18,
   xxl: 24,
   full: 9999,
 } as const;
 
+const monoFont =
+  typeof process !== 'undefined' && process.env?.EXPO_OS === 'ios'
+    ? 'Menlo'
+    : 'monospace';
+
+/**
+ * Optical font tokens (Manrope) — tanpa mencampur `fontWeight` agar Android & iOS
+ * merender kurva asli tiap bobot secara mulus tanpa synthetic faux-bold.
+ */
+export const font = {
+  regular: { fontFamily: 'Manrope_400Regular' },
+  medium: { fontFamily: 'Manrope_500Medium' },
+  semibold: { fontFamily: 'Manrope_600SemiBold' },
+  bold: { fontFamily: 'Manrope_700Bold' },
+  extrabold: { fontFamily: 'Manrope_800ExtraBold' },
+} as const;
+
 export const typography = {
   fontFamily: {
-    mono:
-      typeof process !== 'undefined' && process.env?.EXPO_OS === 'ios'
-        ? 'Menlo'
-        : 'monospace',
+    regular: 'Manrope_400Regular',
+    medium: 'Manrope_500Medium',
+    semibold: 'Manrope_600SemiBold',
+    bold: 'Manrope_700Bold',
+    extrabold: 'Manrope_800ExtraBold',
+    mono: monoFont,
   },
   size: {
     xs: 11,
@@ -199,22 +226,22 @@ export const shadows = {
   sm: {
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
   },
   md: {
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 10,
-    elevation: 4,
+    shadowOpacity: 0.09,
+    shadowRadius: 12,
+    elevation: 3,
   },
   lg: {
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    elevation: 8,
+    shadowOpacity: 0.14,
+    shadowRadius: 20,
+    elevation: 6,
   },
 } as const;

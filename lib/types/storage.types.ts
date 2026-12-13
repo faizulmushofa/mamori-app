@@ -49,7 +49,7 @@ export interface ReportDraft {
   category: ReportCategory;
   description: string;
   severity: Severity;
-  blocksEvacuation: boolean;
+  blocksEvacuation?: boolean;
   photo: DraftPhoto;
   upload: DraftUpload;
 }

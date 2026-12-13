@@ -56,7 +56,6 @@ export function createIncidentSearchPipeline(
   const sortOption$ = new BehaviorSubject<FeedSortOption>('newest');
   const severityFilter$ = new BehaviorSubject<'all' | IncidentSeverity>('all');
   const statusFilter$ = new BehaviorSubject<FeedStatusFilter>('all');
-  const onlyEvacuation$ = new BehaviorSubject<boolean>(false);
   const userCoords$ = new BehaviorSubject<Coordinates | null>(null);
   const incidents$ = new BehaviorSubject<IncidentItem[]>([]);
   const isSearching$ = new BehaviorSubject<boolean>(false);
@@ -77,7 +76,6 @@ export function createIncidentSearchPipeline(
     sortOption$,
     severityFilter$,
     statusFilter$,
-    onlyEvacuation$,
     userCoords$,
     incidents$,
   ]).pipe(
@@ -88,7 +86,6 @@ export function createIncidentSearchPipeline(
         sortOption,
         severityFilter,
         statusFilter,
-        onlyEvacuation,
         coords,
         incidents,
       ]) => {
@@ -106,7 +103,6 @@ export function createIncidentSearchPipeline(
             if (statusFilter === 'resolved' && item.status !== 'selesai') {
               return false;
             }
-            if (onlyEvacuation && !item.evacuationBarrier) return false;
             return true;
           });
 
@@ -135,9 +131,6 @@ export function createIncidentSearchPipeline(
               const rankDiff =
                 SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
               if (rankDiff !== 0) return rankDiff;
-              if (b.evacuationBarrier !== a.evacuationBarrier) {
-                return Number(b.evacuationBarrier) - Number(a.evacuationBarrier);
-              }
               return (
                 new Date(b.createdAt).getTime() -
                 new Date(a.createdAt).getTime()
@@ -206,7 +199,6 @@ export function createIncidentSearchPipeline(
     setSeverityFilter: (sev: 'all' | IncidentSeverity) =>
       severityFilter$.next(sev),
     setStatusFilter: (status: FeedStatusFilter) => statusFilter$.next(status),
-    setOnlyEvacuation: (flag: boolean) => onlyEvacuation$.next(flag),
     setUserCoords: (coords: Coordinates | null) => userCoords$.next(coords),
     setIncidents: (items: IncidentItem[]) => incidents$.next(items),
     dispose: () => {
@@ -215,7 +207,6 @@ export function createIncidentSearchPipeline(
       sortOption$.complete();
       severityFilter$.complete();
       statusFilter$.complete();
-      onlyEvacuation$.complete();
       userCoords$.complete();
       incidents$.complete();
       isSearching$.complete();

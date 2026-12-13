@@ -1,0 +1,223 @@
+================================================================================
+LAPORAN PROGRES MINGGU KE-4 (PERTEMUAN 12 — MILESTONE 4)
+PROYEK TUGAS BESAR PEMROGRAMAN MOBILE: MAMORI
+================================================================================
+
+Tanggal Laporan : 8 Desember 2026
+Topik Proyek    : SDG 11 — Civic Infrastructure & Campus Disaster Mitigation
+Studi Kasus     : Universitas Muhammadiyah Malang (UMM) Kampus III, II, & I
+Branch Git      : feat/milestone-4
+Target Silabus  : Sub-CPMK 10 — Advanced UI Polish, Animations, & Responsiveness
+
+--------------------------------------------------------------------------------
+1. RINGKASAN CAPAIAN MINGGU KE-4
+--------------------------------------------------------------------------------
+Pada minggu ke-4 pengerjaan proyek (Pertemuan 12 / Milestone 4), seluruh luaran
+wajib silabus beserta perombakan ergonomi UI mobile, perbaikan uji langsung di
+perangkat (Expo Go), dan penguatan alur autentikasi kampus telah diselesaikan
+serta diverifikasi, mencakup:
+- Tata letak Flexbox responsif dinamis berbasis `useWindowDimensions()` untuk
+  ponsel portrait, ponsel landscape, dan tablet/layar lebar: mempertahankan
+  kolom feed 1 kolom terpusat (`maxWidth: 560dp`) saat portrait/tablet, kartu
+  postingan horizontal 1 kolom (`useLandscapePostCard`, `maxWidth: 760dp`)
+  dengan foto proporsional 4:3 di sisi kiri saat ponsel landscape, dok shutter
+  kamera vertikal kanan, komposer 2 panel (`useSplitComposer`), serta keamanan
+  area notch horizontal (`insets.left` & `insets.right`).
+- Komponen Skeleton Loader berbasis animasi denyut opacity UI-thread (`0.42 <->
+  0.86` menggunakan `withRepeat`, `withSequence`, `withTiming`, dan cleanup
+  `cancelAnimation`) tanpa efek shimmer, adaptif untuk kartu portrait & landscape.
+- Mikro-interaksi 60 FPS menggunakan `react-native-reanimated` (`4.7.1`) dan
+  `react-native-worklets` (`0.13.0`) pada tombol konfirmasi "Masih ada", tombol
+  shutter kamera, banner sinkronisasi jaringan, dan panel ringkasan peta.
+- Perombakan desain Native Minimalist, tipografi optik `Manrope` (5 bobot font
+  tanpa konflik `fontWeight` Android), identitas SVG `MamoriLogo`, kartu foto
+  full-bleed 4:3 dengan `LinearGradient` scrim, floating bottom navbar melengkung
+  yang melayang dari tepi bawah layar, rel kategori borderless `48dp`, dok
+  vertikal kanan `Untuk Anda / Terdekat` di jangkauan ibu jari, serta fitur
+  berbagi laporan via Native OS Share Sheet (`Share.share`).
+- Perbaikan perangkat fisik & penguatan UX form/autentikasi: perbaikan artefak
+  bitmap pin Google Maps Android (`MapViewLBS`), kontrol lampu LED kamera
+  (`enableTorch` & `useFocusEffect`), navigasi dua arah Peta <-> Postingan Feed
+  yang tepat & tersorot, pipeline autentikasi domain kampus UMM & callback OAuth
+  PKCE (`mamori://auth/callback`), wizard registrasi 2 langkah, serta auto-scroll
+  keyboard (`useKeyboardAwareScroll` & `StickySubmitBar`).
+
+--------------------------------------------------------------------------------
+2. KESESUAIAN DENGAN DOKUMEN SPESIFIKASI & PRD
+--------------------------------------------------------------------------------
+1) Panduan §4 (Pertemuan 12 / Sub-CPMK 10):
+   - Tata letak Flexbox responsif & adaptasi rotasi/tablet          : TERPENUHI
+   - Animasi & transisi berkinerja 60 FPS (`react-native-reanimated`): TERPENUHI
+   - Skeleton Loaders selama pemuatan awal feed & daftar laporan    : TERPENUHI
+   - Penanganan keyboard-aware form & standar aksesibilitas UI      : TERPENUHI
+2) PRD §10, Ergonomi Mobile, & Kebutuhan Perangkat Nyata:
+   - Feed 1 kolom (`560dp` portrait/tablet & kartu horizontal `760dp`
+     pada ponsel landscape tanpa distorsi rasio foto 4:3)           : TERPENUHI
+   - Floating rounded bottom navbar & dok kanan `Untuk Anda/Terdekat`: TERPENUHI
+   - Tipografi optik `Manrope`, `MamoriLogo` SVG, & Native Share    : TERPENUHI
+   - Animasi Skeleton opacity pulse non-shimmer di UI-thread        : TERPENUHI
+   - Navigasi dua arah Peta <-> Postingan Feed yang tepat & tersorot: TERPENUHI
+   - Kontrol Torch/Flash kamera (`enableTorch`) + fokus tab aman    : TERPENUHI
+   - Pin & label peta presisi bebas artefak bitmap Android Maps     : TERPENUHI
+   - Gerbang autentikasi email kampus UMM & wizard form ramah layar
+     pendek (`useKeyboardAwareScroll` + `StickySubmitBar`)          : TERPENUHI
+
+--------------------------------------------------------------------------------
+3. RINCIAN PEKERJAAN TEKNIS YANG TELAH DISELESAIKAN
+--------------------------------------------------------------------------------
+
+A. Tata Letak Responsif, Kartu Landscape Proporsional, & Split Composer
+   File terkait:
+   - app.json
+   - lib/actions/responsive.actions.ts
+   - hooks/useResponsiveLayout.ts
+   - components/feed/IncidentFeedCard.tsx & styles/incident-card.style.ts
+   - app/(tabs)/index.tsx, map.tsx, report.tsx, my-reports.tsx, profile.tsx
+   - components/auth/AuthSheet.tsx & components/map/DuplicateDetectionModal.tsx
+
+   Hasil pekerjaan:
+   1) Mengaktifkan `"orientation": "default"` di `app.json` serta membangun
+      fungsi murni `computeResponsiveMetrics(width, height)` dan hook
+      `useResponsiveLayout()` untuk menghitung breakpoint ponsel ringkas,
+      rotasi landscape (`isCompactHeight`), dan tablet/layar lebar.
+   2) Mempertahankan feed 1 kolom terpusat (`FEED_INSTAGRAM_MAX_WIDTH = 560`)
+      pada portrait/tablet, serta mengaktifkan layout kartu horizontal 1 kolom
+      (`useLandscapePostCard`, `landscapeFeedMaxWidth = 760`) saat ponsel
+      diputar landscape: foto tampil utuh berasio 4:3 di kolom kiri
+      (`landscapeMediaWidth`) dan metadata/aksi tersusun proporsional di kolom
+      kanan tanpa foto gepeng atau terpotong.
+   3) Menambahkan adaptasi landscape penuh pada layar kamera `report.tsx`:
+      memindahkan tombol shutter & pemilih zoom ke dok vertikal sisi kanan saat
+      pratinjau kamera, serta mengaktifkan tata letak 2 panel berdampingan
+      (`useSplitComposer`: pratinjau foto di kiri, form laporan di kanan).
+   4) Menambahkan perlindungan `insets.left` dan `insets.right` di seluruh layar
+      tab dan kontrol peta agar UI tidak tertutup kamera depan/notch saat rotasi.
+
+B. Skeleton Loader Non-Shimmer & Mikro-Interaksi 60 FPS (Reanimated)
+   File terkait:
+   - package.json & package-lock.json
+   - components/common/SkeletonLoader.tsx & styles/skeleton.style.ts
+   - components/feed/IncidentFeedCard.tsx
+   - components/common/SyncAndOfflineBanner.tsx
+   - components/map/IncidentSummaryCard.tsx
+   - app/(tabs)/report.tsx & app/(tabs)/my-reports.tsx
+
+   Hasil pekerjaan:
+   1) Memasang `react-native-reanimated` (`4.7.1`) dan `react-native-worklets`
+      (`0.13.0`) yang kompatibel penuh dengan Expo SDK 58 / Expo Go.
+   2) Membangun `SkeletonPulseBox`, `FeedSkeletonList` (otomatis menyesuaikan
+      skeleton portrait maupun kartu horizontal landscape), dan
+      `ReportSkeletonList` dengan animasi denyut opacity UI-thread
+      (`0.42 <-> 0.86`) menggunakan `withRepeat`, `withSequence`, `withTiming`,
+      dan pembersihan `cancelAnimation` saat unmount (tanpa efek shimmer).
+   3) Menambahkan animasi spring bounce pada tombol konfirmasi "Masih ada" di
+      `IncidentFeedCard`, umpan balik spring tombol shutter dan transisi `FadeIn`
+      komposer di `report.tsx`, transisi `FadeInUp`/`FadeOutUp` pada
+      `SyncAndOfflineBanner`, serta transisi `SlideInDown`/`FadeOutDown` pada
+      `IncidentSummaryCard`.
+
+C. Perombakan Desain Native Minimalist, Tipografi Optik, & Ergonomi Satu Tangan
+   File terkait:
+   - app/_layout.tsx & styles/theme.ts
+   - components/common/MamoriLogo.tsx
+   - app/(tabs)/_layout.tsx & styles/tabs.style.ts
+   - app/(tabs)/index.tsx & styles/feed.style.ts
+   - components/feed/IncidentFeedCard.tsx & styles/incident-card.style.ts
+   - styles/*.style.ts (seluruh modul gaya layar & komponen)
+
+   Hasil pekerjaan:
+   1) Memasang `@expo-google-fonts/manrope`, `expo-font`, `expo-linear-gradient`,
+      dan `react-native-svg`; memuat 5 bobot optik `Manrope` (`400` s/d `800`)
+      ke sistem token `font` di `styles/theme.ts` tanpa properti `fontWeight`
+      ganda sehingga rendering teks tajam dan konsisten di Android maupun iOS.
+   2) Menerapkan palet 95% monokrom kontras tinggi (`#FFFFFF` / `#F4F4F5` /
+      `#0A0A0A` pada mode Terang; `#0A0A0A` / `#121214` / `#FAFAFA` pada mode
+      Gelap) dengan aksen merah semantik khusus indikator urgensi, dipadukan
+      logo vektor `MamoriLogo` dan kartu foto full-bleed 4:3 ber-scrim
+      `LinearGradient` halus.
+   3) Merancang ulang navigasi bawah di `app/(tabs)/_layout.tsx` menjadi
+      floating rounded rectangle (`position: 'absolute'`, `borderRadius: 26`,
+      `maxWidth: 440`) yang melayang tidak menempel ke batas bawah layar,
+      otomatis disembunyikan pada layar kamera `report`, serta menyesuaikan
+      ruang aman bawah (`paddingBottom`) di seluruh layar tab.
+   4) Meningkatkan ergonomi satu tangan pada Feed:
+      - Rel filter kategori borderless dengan indikator garis bawah aktif,
+        bidang sentuh tinggi `minHeight: 48dp`, dan tanpa celah mati (`gap: 0`).
+      - Dok pengalih mode vertikal di tepi kanan layar (`thumbModeDock`) untuk
+        berpindah cepat antara `Untuk Anda` dan `Terdekat` tepat di jangkauan
+        ibu jari.
+      - Menghapus duplikasi tombol ikon peta pada kartu feed dan mengganti aksi
+        sekunder menjadi tombol Bagikan berbasis Native OS Share Sheet
+        (`Share.share`) lengkap dengan tautan koordinat Google Maps.
+
+D. Perbaikan Perangkat Fisik (Peta, Torch, Navigasi) & Penguatan Auth / Keyboard
+   File terkait:
+   - components/map/MapViewLBS.tsx & styles/map-view.style.ts
+   - app/(tabs)/map.tsx, app/(tabs)/index.tsx, app/(tabs)/report.tsx
+   - lib/auth/auth.config.ts, lib/auth/auth.environment.ts
+   - lib/actions/auth.actions.ts, hooks/useAuth.ts, lib/supabase.ts
+   - app/(auth)/login.tsx, register.tsx, callback.tsx, _layout.tsx
+   - hooks/useKeyboardAwareScroll.ts & components/auth/StickySubmitBar.tsx
+   - app/(tabs)/profile.tsx, docs/AUTH.md, .env.example, eslint.config.js
+
+   Hasil pekerjaan:
+   1) Menghilangkan artefak kotak hitam dan pergeseran titik pin pada Android
+      Google Maps dengan pin solid `44x50` (`anchor={{ x: 0.5, y: 1 }}`,
+      `collapsable={false}`, label landmark opaque `allowFontScaling={false}`)
+      serta pembekuan `tracksViewChanges` bertahap setelah render awal marker.
+   2) Mengaktifkan LED flash/torch nyata pada pratinjau kamera (`enableTorch`
+      untuk kamera belakang dan `flash="screen"` untuk kamera depan) yang
+      otomatis dimatikan saat berpindah tab melalui `useFocusEffect`.
+   3) Menghubungkan tombol "Lihat Postingan" di peta langsung ke kartu terkait
+      di Feed (`incidentId` & `focusTs`), otomatis membuka filter yang
+      menghalangi, menggulir `FlatList` ke indeks postingan, dan menyalakan
+      sorotan kartu sementara (`isHighlighted`).
+   4) Membangun arsitektur autentikasi kampus terpusat (`auth.config.ts`,
+      `auth.environment.ts`, `auth.actions.ts`, `callback.tsx`, `docs/AUTH.md`):
+      validasi domain email resmi UMM (`CAMPUS_EMAIL_DOMAINS`), dukungan
+      feature-flag Google OAuth (`EXPO_PUBLIC_GOOGLE_SIGN_IN_ENABLED`) dengan
+      deep-link PKCE `mamori://auth/callback` & deteksi lingkungan Expo Go,
+      serta penerjemah galat Supabase berbahasa Indonesia (`translateAuthError`).
+   5) Memecah pendaftaran (`register.tsx`) menjadi wizard 2 langkah serta
+      membangun `useKeyboardAwareScroll` dan `StickySubmitBar` pada `login.tsx`,
+      `register.tsx`, dan `profile.tsx` agar input aktif dan tombol kirim
+      selalu berada di atas keyboard pada layar pendek, disertai kelengkapan
+      atribut aksesibilitas (`accessibilityRole`, `accessibilityLabel`,
+      `accessibilityState`).
+
+--------------------------------------------------------------------------------
+4. HASIL PENGUJIAN & VERIFIKASI KODE
+--------------------------------------------------------------------------------
+Seluruh pemeriksaan tipe statis dan unit testing telah dijalankan pada basis
+kode terkini:
+
+- Pemeriksaan Tipe Aplikasi (npx tsc --noEmit)        : LULUS (0 error)
+- Pemeriksaan Tipe Pengujian (npm run typecheck:test) : LULUS (0 error)
+- Eksekusi Unit Testing (npm test)                    : LULUS (89/89 tes, 24 suite)
+  Tambahan cakupan pengujian baru pada Milestone 4:
+  1) tests/responsive.test.ts (4 skenario, 1 suite):
+     Memvalidasi `computeResponsiveMetrics` pada ponsel portrait (`390x844`),
+     ponsel ringkas (`360x740` & clamped fallback `320x844`), rotasi landscape
+     ponsel (`844x390` dengan `isCompactHeight: true`, `useLandscapePostCard:
+     true`, `landscapeFeedMaxWidth: 760`, & `useSplitComposer: true`), serta
+     tablet (`1024x768` dengan lebar feed terpusat 1 kolom `560dp`).
+  2) tests/auth.test.ts (22 skenario, 4 suite):
+     Memvalidasi gerbang feature-flag Google Sign-In & kewajiban email kampus,
+     ekstraksi serta pencocokan domain email resmi UMM, penerjemahan pesan
+     error autentikasi Supabase ke bahasa Indonesia, dan deteksi pembatasan
+     OAuth native pada lingkungan Expo Go vs development/standalone build.
+
+--------------------------------------------------------------------------------
+5. RENCANA KERJA MINGGU KE-5 (PERTEMUAN 13 — MILESTONE 5)
+--------------------------------------------------------------------------------
+Mengacu pada Panduan Tugas Besar §4 (Pertemuan 13 / Sub-CPMK 11):
+1) Melakukan AI-assisted refactoring dan melengkapi dokumen Architect's Audit
+   di lingkungan Antigravity IDE.
+2) Melakukan profiling performa render demi menjaga anggaran frame 16ms (60 FPS)
+   melalui audit memoization (`React.memo`, `useCallback`, `useMemo`) dan
+   optimasi parameter windowing `FlatList`.
+3) Melaksanakan audit menyeluruh Zero Memory Leak untuk memastikan seluruh
+   listener lokasi GPS, subscription RxJS, kanal WebSocket Supabase Realtime,
+   animasi Reanimated, serta listener AppState/Keyboard dibersihkan dengan
+   sempurna saat komponen unmount.
+================================================================================

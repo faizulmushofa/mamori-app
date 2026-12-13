@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
+import Animated, { FadeOutDown, SlideInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/incident-summary.style';
 import {
   STATUS_METADATA,
@@ -34,6 +36,7 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
   onClose,
 }) => {
   const { colors, isDark } = useTheme();
+  const { isCompactHeight } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
 
   const statusMeta = STATUS_METADATA[incident.status];
@@ -42,8 +45,19 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
     haversineDistance != null && haversineDistance <= DUPLICATE_RADIUS_METERS;
 
   return (
-    <View style={styles.sheet}>
-      <View style={styles.dragHandle} />
+    <Animated.View
+      entering={SlideInDown.duration(240)}
+      exiting={FadeOutDown.duration(160)}
+      style={[
+        styles.sheet,
+        isCompactHeight && {
+          paddingTop: 10,
+          paddingBottom: 10,
+          paddingHorizontal: 12,
+        },
+      ]}
+    >
+      {!isCompactHeight && <View style={styles.dragHandle} />}
 
       <View style={styles.topRow}>
         <View style={styles.pillsGroup}>
@@ -65,15 +79,17 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
             </Text>
           </View>
 
-          {incident.evacuationBarrier && (
+          {incident.severity === 'tinggi' && incident.status !== 'selesai' && (
             <View style={styles.evacPill}>
-              <Text style={styles.evacPillText}>Jalur Evakuasi</Text>
+              <Text style={styles.evacPillText}>Darurat</Text>
             </View>
           )}
         </View>
 
         {onClose && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tutup ringkasan insiden"
             hitSlop={10}
             onPress={onClose}
             style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
@@ -83,11 +99,16 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
         )}
       </View>
 
-      <Text style={styles.title} numberOfLines={2}>
+      <Text style={styles.title} numberOfLines={isCompactHeight ? 1 : 2}>
         {incident.title}
       </Text>
 
-      <View style={styles.metricsStrip}>
+      <View
+        style={[
+          styles.metricsStrip,
+          isCompactHeight && { paddingVertical: 6, marginBottom: 8 },
+        ]}
+      >
         <Text
           style={[
             styles.metricText,
@@ -118,8 +139,11 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
       <View style={styles.actionsRow}>
         {onCheckDuplicate && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Uji radius duplikat ${DUPLICATE_RADIUS_METERS} meter`}
             style={({ pressed }) => [
               styles.secondaryBtn,
+              isCompactHeight && { height: 36 },
               pressed && styles.pressed,
             ]}
             onPress={() => onCheckDuplicate(incident)}
@@ -132,8 +156,11 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
 
         {onViewDetails && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Lihat postingan insiden"
             style={({ pressed }) => [
               styles.primaryBtn,
+              isCompactHeight && { height: 36 },
               pressed && styles.pressed,
             ]}
             onPress={() => onViewDetails(incident)}
@@ -142,6 +169,6 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
           </Pressable>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 };

@@ -4,11 +4,24 @@ import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/tabs.style';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 8);
+  const { isCompactHeight, isLandscape, width } = useResponsiveLayout();
+  const floatingBottom = Math.max(insets.bottom, isCompactHeight ? 8 : 14);
+  const barHeight = isCompactHeight ? 56 : 64;
+  const dockMaxWidth = 440;
+  const minEdgeMargin = Math.max(
+    isLandscape ? Math.max(insets.left, insets.right) : 0,
+    16
+  );
+  const horizontalMargin =
+    width > dockMaxWidth + minEdgeMargin * 2
+      ? Math.round((width - dockMaxWidth) / 2)
+      : minEdgeMargin;
+
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
@@ -17,13 +30,20 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.textMain,
         tabBarInactiveTintColor: colors.textLight,
+        tabBarItemStyle: styles.tabItem,
         tabBarStyle: [
           styles.tabBar,
           {
-            height: 52 + bottomPadding,
-            paddingBottom: bottomPadding,
+            left: horizontalMargin,
+            right: horizontalMargin,
+            bottom: floatingBottom,
+            height: barHeight,
+            borderRadius: isCompactHeight ? 22 : 26,
+            paddingTop: 0,
+            paddingBottom: 0,
+            paddingHorizontal: 6,
           },
         ],
       }}
@@ -35,7 +55,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'home' : 'home-outline'}
-              size={24}
+              size={30}
               color={color as string}
             />
           ),
@@ -48,8 +68,8 @@ export default function TabLayout() {
           title: 'Peta',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'map' : 'map-outline'}
-              size={23}
+              name={focused ? 'compass' : 'compass-outline'}
+              size={32}
               color={color as string}
             />
           ),
@@ -60,6 +80,7 @@ export default function TabLayout() {
         name="report"
         options={{
           title: 'Lapor',
+          tabBarStyle: { display: 'none' },
           tabBarButton: (props) => (
             <Pressable
               accessibilityRole="button"
@@ -70,8 +91,17 @@ export default function TabLayout() {
                 pressed && styles.buttonPressed,
               ]}
             >
-              <View style={styles.createButtonBox}>
-                <Ionicons name="add" size={24} color={colors.textInverse} />
+              <View
+                style={[
+                  styles.createButtonBox,
+                  isCompactHeight && { width: 42, height: 33, borderRadius: 12 },
+                ]}
+              >
+                <Ionicons
+                  name="add"
+                  size={isCompactHeight ? 27 : 29}
+                  color={colors.textInverse}
+                />
               </View>
             </Pressable>
           ),
@@ -84,8 +114,8 @@ export default function TabLayout() {
           title: 'Laporan Saya',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'layers' : 'layers-outline'}
-              size={24}
+              name={focused ? 'albums' : 'albums-outline'}
+              size={30}
               color={color as string}
             />
           ),
@@ -99,7 +129,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'person' : 'person-outline'}
-              size={23}
+              size={30}
               color={color as string}
             />
           ),

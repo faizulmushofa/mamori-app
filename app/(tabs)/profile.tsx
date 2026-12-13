@@ -1,172 +1,220 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
-  Pressable,
   ScrollView,
-  TextInput,
-  Alert,
-  Switch,
+  Pressable,
+  RefreshControl,
 } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/profile.style';
-import type { ThemePreference } from '../../styles/theme';
 import { useAuth } from '../../hooks/useAuth';
 import { useMamoriStore } from '../../stores/useMamoriStore';
 import {
-  checkLocationPermission,
-  checkCameraPermission,
-} from '../../lib/actions/permission.actions';
+  fetchUserProfileBundle,
+  type ProfileBundle,
+} from '../../lib/actions/profile.actions';
 import { AuthSheet } from '../../components/auth/AuthSheet';
 import { SyncAndOfflineBanner } from '../../components/common/SyncAndOfflineBanner';
+import { ProfileShowcaseView } from '../../components/profile/ProfileShowcaseView';
 
 /**
- * Tab 5: Profil Sivitas, Status Jaringan Realtime, & Simulasi Offline Auto-Sync
+ * Tab 5: Profil Sivitas Gaya Instagram (Bio + Grid Foto Kontribusi)
+ * Pengaturan perangkat & panel admin dipisahkan ke halaman `app/settings.tsx` (ikon ⚙️).
  */
 export default function ProfileScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, themePreference, setThemePreference } = useTheme();
+  const { colors } = useTheme();
+  const { feedMaxWidth, isLandscape, isCompactHeight } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
-  const { profile, isAuthenticated, signOut } = useAuth();
+  const { profile, isAuthenticated } = useAuth();
 
-  const simulateOffline = useMamoriStore((s) => s.simulateOffline);
-  const isOnline = useMamoriStore((s) => s.isOnline);
   const upvotedCount = useMamoriStore((s) => Object.keys(s.upvotedIds).length);
-  const draftsCount = useMamoriStore((s) => s.drafts.length);
-  const toggleSimulateOffline = useMamoriStore((s) => s.toggleSimulateOffline);
+  const incidents = useMamoriStore((s) => s.incidents);
 
-  const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
-  const [cameraPermGranted, setCameraPermGranted] = useState<boolean>(false);
-  const [locationPermGranted, setLocationPermGranted] = useState<boolean>(false);
+  const [authSheetVisible, setAuthSheetVisible] = useState(false);
+  const [bundle, setBundle] = useState<ProfileBundle | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const [showVerifyForm, setShowVerifyForm] = useState<boolean>(false);
-  const [inputNim, setInputNim] = useState<string>('');
-  const [inputCampusEmail, setInputCampusEmail] = useState<string>('');
-  const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const profileId = profile?.id;
 
-  useEffect(() => {
-    let isMounted = true;
-    Promise.all([checkLocationPermission(), checkCameraPermission()]).then(
-      ([loc, cam]) => {
-        if (isMounted) {
-          setLocationPermGranted(loc === 'granted');
-          setCameraPermGranted(cam === 'granted');
-        }
-      }
-    );
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const handleVerifyCampus = () => {
-    if (!inputNim.trim() || !inputCampusEmail.trim()) {
-      Alert.alert('Data Belum Lengkap', 'NIM dan Email Kampus wajib diisi.');
+  const loadBundle = useCallback(async () => {
+    if (!profileId) {
+      setBundle(null);
       return;
     }
-    if (!inputCampusEmail.includes('.ac.id')) {
-      Alert.alert(
-        'Email Tidak Valid',
-        'Gunakan alamat email resmi institusi akademik (.ac.id).'
-      );
-      return;
+    const res = await fetchUserProfileBundle(profileId);
+    if (res) {
+      setBundle(res);
     }
+  }, [profileId]);
 
-    setIsVerifying(true);
-    setTimeout(() => {
-      setIsVerifying(false);
-      setShowVerifyForm(false);
-      Alert.alert(
-        'Identitas Terverifikasi',
-        `NIM ${inputNim} berhasil ditautkan ke profil Mamori UMM Anda.`
-      );
-    }, 800);
-  };
+  useFocusEffect(
+    useCallback(() => {
+      void loadBundle();
+    }, [loadBundle])
+  );
 
-  const handleSignOut = () => {
-    Alert.alert(
-      'Keluar dari Akun?',
-      'Sesi terenkripsi Anda pada perangkat ini akan diakhiri.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Keluar',
-          style: 'destructive',
-          onPress: async () => {
-            await signOut();
-          },
-        },
-      ]
-    );
-  };
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadBundle();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadBundle]);
 
-  const initials = (profile?.name || 'Sivitas Tamu')
-    .split(' ')
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
+  const handleOpenPost = useCallback(
+    (incidentId: string) => {
+      router.push({
+        pathname: '/(tabs)',
+        params: { incidentId, focusTs: String(Date.now()) },
+      });
+    },
+    [router]
+  );
+
+  const myIncidentsCount = profile?.id
+    ? incidents.filter((item) => item.reporterId === profile.id).length
+    : 0;
+
+  const displayProfile = bundle?.profile;
+  const displayName = displayProfile?.name || profile?.name || 'Pengguna Tamu';
+  const facultyNimParts = [
+    displayProfile?.faculty || profile?.faculty,
+    displayProfile?.nim || profile?.nim,
+  ].filter(Boolean);
+
+  const subtitleLine = isAuthenticated
+    ? facultyNimParts.length > 0
+      ? facultyNimParts.join(' · ')
+      : displayProfile?.email || profile?.email || 'Sivitas UMM'
+    : 'Mode jelajah publik • Masuk untuk melapor & berkontribusi';
+
+  const roleBadge =
+    displayProfile?.roles.includes('admin') || profile?.role === 'admin'
+      ? 'Admin'
+      : displayProfile?.roles.includes('staff') || profile?.role === 'staff'
+      ? 'Staf'
+      : null;
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
-        <Text style={styles.headerTitle}>Profil</Text>
+    <View
+      style={[
+        styles.container,
+        isLandscape && { paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
+    >
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: isCompactHeight
+              ? Math.max(insets.top, 6) + 2
+              : Math.max(insets.top, 12) + 4,
+            paddingBottom: isCompactHeight ? 8 : 12,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.headerInner,
+            { maxWidth: feedMaxWidth, width: '100%', alignSelf: 'center' },
+          ]}
+        >
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {isAuthenticated ? displayName : 'Profil'}
+          </Text>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Buka pengaturan aplikasi"
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.iconHeaderBtn,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => router.push('/settings')}
+          >
+            <Ionicons name="settings-outline" size={19} color={colors.textMain} />
+          </Pressable>
+        </View>
       </View>
 
       <SyncAndOfflineBanner />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            maxWidth: feedMaxWidth,
+            width: '100%',
+            alignSelf: 'center',
+          },
+        ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
-        <View style={styles.profileHero}>
-          <View style={styles.heroTopRow}>
-            <View style={styles.avatarLarge}>
-              <Text style={styles.avatarLargeText}>{initials}</Text>
+        {isAuthenticated ? (
+          <ProfileShowcaseView
+            name={displayName}
+            subtitleLine={subtitleLine}
+            bio={displayProfile?.bio ?? profile?.bio}
+            avatarUrl={displayProfile?.avatarUrl ?? profile?.avatarUrl}
+            isVerified={Boolean(profile?.isCampusVerified)}
+            roleLabel={roleBadge}
+            stats={{
+              reportsCount: bundle?.stats.reportsCount ?? myIncidentsCount,
+              photosCount: bundle?.stats.photosCount ?? 0,
+              confirmationsCount: bundle?.stats.confirmationsGiven ?? upvotedCount,
+            }}
+            photos={bundle?.photos ?? []}
+            actionLabel="Edit Profil"
+            onActionPress={() => router.push('/profile/edit')}
+            onPressPhoto={handleOpenPost}
+          />
+        ) : (
+          <View style={styles.profileHero}>
+            <View style={styles.heroTopRow}>
+              <View style={styles.avatarLarge}>
+                <Ionicons name="person-outline" size={28} color={colors.textLight} />
+              </View>
+              <View style={styles.statsRow}>
+                <View style={styles.statCol}>
+                  <Text style={styles.statNumber}>0</Text>
+                  <Text style={styles.statLabel}>Laporan</Text>
+                </View>
+                <View style={styles.statCol}>
+                  <Text style={styles.statNumber}>0</Text>
+                  <Text style={styles.statLabel}>Foto</Text>
+                </View>
+                <View style={styles.statCol}>
+                  <Text style={styles.statNumber}>{upvotedCount}</Text>
+                  <Text style={styles.statLabel}>Dukungan</Text>
+                </View>
+              </View>
             </View>
 
-            <View style={styles.statsRow}>
-              <View style={styles.statCol}>
-                <Text style={styles.statNumber}>{draftsCount}</Text>
-                <Text style={styles.statLabel}>Draf Lokal</Text>
-              </View>
-              <View style={styles.statCol}>
-                <Text style={styles.statNumber}>{upvotedCount}</Text>
-                <Text style={styles.statLabel}>Dukungan</Text>
-              </View>
-              <View style={styles.statCol}>
-                <Text style={styles.statNumber}>
-                  {isOnline ? 'Online' : 'Offline'}
-                </Text>
-                <Text style={styles.statLabel}>Jaringan</Text>
-              </View>
+            <View style={styles.bioBlock}>
+              <Text style={styles.userName}>Pengguna Tamu</Text>
+              <Text style={styles.userHandle}>{subtitleLine}</Text>
             </View>
-          </View>
 
-          <View style={styles.bioBlock}>
-            <View style={styles.nameLine}>
-              <Text style={styles.userName}>
-                {profile ? profile.name : 'Pengguna Tamu'}
-              </Text>
-              {profile?.isCampusVerified && (
-                <Ionicons
-                  name="checkmark-circle"
-                  size={16}
-                  color={colors.verified}
-                />
-              )}
-            </View>
-            <Text style={styles.userHandle}>
-              {profile
-                ? profile.email
-                : 'Mode jelajah publik • Masuk untuk melapor & konfirmasi'}
-            </Text>
-          </View>
-
-          {!isAuthenticated ? (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Masuk atau daftar akun sivitas UMM"
               style={({ pressed }) => [
                 styles.primaryProfileBtn,
                 pressed && styles.pressed,
@@ -177,208 +225,6 @@ export default function ProfileScreen() {
                 Masuk / Daftar Akun Sivitas UMM
               </Text>
             </Pressable>
-          ) : (
-            !profile?.isCampusVerified && (
-              <Pressable
-                style={styles.outlineProfileBtn}
-                onPress={() => setShowVerifyForm((prev) => !prev)}
-              >
-                <Text style={styles.outlineProfileBtnText}>
-                  {showVerifyForm ? 'Tutup Form Verifikasi' : 'Verifikasi NIM UMM'}
-                </Text>
-              </Pressable>
-            )
-          )}
-        </View>
-
-        {isAuthenticated && !profile?.isCampusVerified && showVerifyForm && (
-          <View style={styles.verifySection}>
-            <Text style={styles.sectionTitle}>Tautkan Identitas Mahasiswa</Text>
-            <TextInput
-              style={styles.flatInput}
-              placeholder="Nomor Induk Mahasiswa (NIM)"
-              placeholderTextColor={colors.textLight}
-              value={inputNim}
-              onChangeText={setInputNim}
-              keyboardType="numeric"
-            />
-            <TextInput
-              style={styles.flatInput}
-              placeholder="Email Kampus (@webmail.umm.ac.id)"
-              placeholderTextColor={colors.textLight}
-              value={inputCampusEmail}
-              onChangeText={setInputCampusEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-            <Pressable
-              style={styles.primaryProfileBtn}
-              onPress={handleVerifyCampus}
-            >
-              <Text style={styles.primaryProfileBtnText}>
-                {isVerifying ? 'Memvalidasi...' : 'Simpan Verifikasi'}
-              </Text>
-            </Pressable>
-          </View>
-        )}
-
-        <View style={styles.listSection}>
-          <Text style={styles.sectionEyebrow}>TAMPILAN & TEMA</Text>
-          <View style={styles.themeSegmentWrap}>
-            {(
-              [
-                { key: 'system', label: 'Sistem', icon: 'phone-portrait-outline' },
-                { key: 'light', label: 'Terang', icon: 'sunny-outline' },
-                { key: 'dark', label: 'Gelap', icon: 'moon-outline' },
-              ] as const satisfies ReadonlyArray<{
-                key: ThemePreference;
-                label: string;
-                icon: 'phone-portrait-outline' | 'sunny-outline' | 'moon-outline';
-              }>
-            ).map((opt) => {
-              const active = themePreference === opt.key;
-              return (
-                <Pressable
-                  key={opt.key}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Gunakan tema ${opt.label}`}
-                  onPress={() => setThemePreference(opt.key)}
-                  style={({ pressed }) => [
-                    styles.themeChip,
-                    active && styles.themeChipActive,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons
-                    name={opt.icon}
-                    size={15}
-                    color={active ? colors.textInverse : colors.textBody}
-                  />
-                  <Text
-                    style={[
-                      styles.themeChipText,
-                      active && styles.themeChipTextActive,
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={styles.listSection}>
-          <Text style={styles.sectionEyebrow}>JARINGAN & SINKRONISASI</Text>
-
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons
-                name={simulateOffline ? 'cloud-offline-outline' : 'wifi-outline'}
-                size={20}
-                color={colors.textMain}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.listRowTitle}>
-                  Simulasi Sinyal Terputus (Offline)
-                </Text>
-                <Text style={styles.listRowSub}>
-                  Saat dimatikan kembali ke Online, draf offline akan otomatis
-                  diunggah di background dengan banner progres
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={simulateOffline}
-              onValueChange={() =>
-                toggleSimulateOffline({
-                  canAutoSync: isAuthenticated,
-                  reporterName: profile?.name,
-                })
-              }
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={colors.textOnAccent}
-            />
-          </View>
-        </View>
-
-        <View style={styles.listSection}>
-          <Text style={styles.sectionEyebrow}>IZIN PERANGKAT</Text>
-
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons name="location-outline" size={20} color={colors.textMain} />
-              <View>
-                <Text style={styles.listRowTitle}>Lokasi Presisi (LBS)</Text>
-                <Text style={styles.listRowSub}>
-                  Poligon denah UMM Kampus 3 & radius duplikat 10m
-                </Text>
-              </View>
-            </View>
-            <Text
-              style={[
-                styles.permStatusText,
-                { color: locationPermGranted ? colors.success : colors.textMuted },
-              ]}
-            >
-              {locationPermGranted ? 'Aktif' : 'Nonaktif'}
-            </Text>
-          </View>
-
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons name="camera-outline" size={20} color={colors.textMain} />
-              <View>
-                <Text style={styles.listRowTitle}>Kamera Bukti Langsung</Text>
-                <Text style={styles.listRowSub}>
-                  Dokumentasi lapangan anti-manipulasi galeri
-                </Text>
-              </View>
-            </View>
-            <Text
-              style={[
-                styles.permStatusText,
-                { color: cameraPermGranted ? colors.success : colors.textMuted },
-              ]}
-            >
-              {cameraPermGranted ? 'Aktif' : 'Nonaktif'}
-            </Text>
-          </View>
-
-          <View style={styles.listRow}>
-            <View style={styles.listRowLeft}>
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={20}
-                color={colors.textMain}
-              />
-              <View>
-                <Text style={styles.listRowTitle}>Penyimpanan Terenkripsi</Text>
-                <Text style={styles.listRowSub}>
-                  Sesi diamankan via hardware SecureStore
-                </Text>
-              </View>
-            </View>
-            <Text style={[styles.permStatusText, { color: colors.verified }]}>
-              Terlindungi
-            </Text>
-          </View>
-        </View>
-
-        {isAuthenticated && (
-          <View style={styles.listSection}>
-            <Text style={styles.sectionEyebrow}>SESI AKUN</Text>
-            <Pressable
-              style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}
-              onPress={handleSignOut}
-            >
-              <View style={styles.listRowLeft}>
-                <Ionicons name="log-out-outline" size={20} color={colors.danger} />
-                <Text style={[styles.listRowTitle, { color: colors.danger }]}>
-                  Keluar dari Akun
-                </Text>
-              </View>
-            </Pressable>
           </View>
         )}
       </ScrollView>
@@ -386,8 +232,8 @@ export default function ProfileScreen() {
       <AuthSheet
         visible={authSheetVisible}
         onClose={() => setAuthSheetVisible(false)}
-        title="Masuk ke Mamori"
-        subtitle="Gunakan akun Google atau email sivitas UMM untuk melaporkan temuan dan memantau tindak lanjut."
+        title="Masuk ke Akun Sivitas UMM"
+        subtitle="Kelola profil Anda, unggah bukti foto laporan, dan tampilkan kontribusi kampus Anda."
       />
     </View>
   );

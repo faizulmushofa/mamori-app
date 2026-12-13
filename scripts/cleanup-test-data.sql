@@ -15,13 +15,13 @@ begin
     delete from storage.objects
     where (storage.foldername(name))[1] = v_test_user.id::text;
 
-    -- Hapus dari auth.users (akan cascade ke profiles, reports, report_attachments, dll)
+    -- Hapus dari auth.users (akan cascade ke profiles, user_roles, incidents, incident_photos, dll)
     delete from auth.users where id = v_test_user.id;
-    
+
     raise notice 'Membersihkan akun uji: % (%)', v_test_user.email, v_test_user.id;
   end loop;
 
-  -- Bersihkan attachment yang berstatus pending lebih dari 24 jam (orphan cleaner)
-  delete from public.report_attachments
-  where photo_status = 'pending' and created_at < now() - interval '24 hours';
+  -- Bersihkan foto yang berstatus pending lebih dari 24 jam (orphan cleaner)
+  delete from public.incident_photos
+  where photo_status = 'pending' and uploaded_at < now() - interval '24 hours';
 end $$;
