@@ -1,0 +1,135 @@
+import { StyleSheet } from 'react-native';
+import { font, radii, shadows, spacing, type ThemeColors } from './theme';
+
+export const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    sheet: {
+      backgroundColor: colors.surface,
+      borderRadius: radii.xl,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 10,
+      paddingBottom: spacing.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      ...shadows.md,
+    },
+    dragHandle: {
+      alignSelf: 'center',
+      width: 34,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderDark,
+      marginBottom: 10,
+    },
+    topRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 6,
+    },
+    pillsGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      flexWrap: 'wrap',
+      flex: 1,
+    },
+    statusPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+      borderRadius: radii.full,
+    },
+    statusPillText: {
+      ...font.semibold,
+      fontSize: 11.5,
+    },
+    evacPill: {
+      backgroundColor: colors.dangerLight,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+      borderRadius: radii.full,
+    },
+    evacPillText: {
+      ...font.semibold,
+      fontSize: 11,
+      color: colors.danger,
+    },
+    closeBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceSubtle,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    title: {
+      ...font.bold,
+      fontSize: 16,
+      color: colors.textMain,
+      lineHeight: 22,
+      letterSpacing: -0.25,
+      marginBottom: 8,
+    },
+    metricsStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.hairline,
+      marginBottom: 12,
+      gap: 6,
+    },
+    metricText: {
+      ...font.medium,
+      fontSize: 12,
+      color: colors.textMuted,
+      flexShrink: 1,
+    },
+    metricAlertText: {
+      ...font.semibold,
+      color: colors.danger,
+    },
+    metricSeparator: {
+      ...font.regular,
+      fontSize: 12,
+      color: colors.borderDark,
+    },
+    actionsRow: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    secondaryBtn: {
+      flex: 1,
+      height: 42,
+      borderRadius: radii.md,
+      backgroundColor: colors.surfaceSubtle,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    secondaryBtnText: {
+      ...font.semibold,
+      fontSize: 13.5,
+      color: colors.textMain,
+    },
+    primaryBtn: {
+      flex: 1.15,
+      height: 42,
+      borderRadius: radii.md,
+      backgroundColor: colors.primary,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    primaryBtnText: {
+      ...font.semibold,
+      fontSize: 13.5,
+      color: colors.textInverse,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+  });

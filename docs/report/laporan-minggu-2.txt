@@ -1,0 +1,153 @@
+================================================================================
+LAPORAN PROGRES MINGGU KE-2 (PERTEMUAN 10 — MILESTONE 2)
+PROYEK TUGAS BESAR PEMROGRAMAN MOBILE: MAMORI
+================================================================================
+
+Tanggal Laporan : 7 Desember 2026
+Topik Proyek    : SDG 11 — Civic Infrastructure & Campus Disaster Mitigation
+Studi Kasus     : Universitas Muhammadiyah Malang (UMM) Kampus III Terpadu
+                  (Jl. Raya Tlogomas No. 246, Lowokwaru, Kota Malang)
+Branch Git      : logic/milestone-2-offline-storage
+Target Silabus  : Sub-CPMK 8 — Offline-First Architecture, Hardware-Backed
+                  Secure Storage, Scoped Storage, & JIT Runtime Permissions
+
+--------------------------------------------------------------------------------
+1. RINGKASAN CAPAIAN MINGGU KE-2
+--------------------------------------------------------------------------------
+Pada minggu ke-2 pengerjaan proyek (Pertemuan 10 / Milestone 2), tim telah
+menyelesaikan seluruh luaran wajib silabus untuk penyimpanan aman terenkripsi,
+penyimpanan draf laporan offline berbasis Scoped Storage, manajemen izin
+perangkat Just-In-Time (JIT), skema database Supabase/PostGIS, validasi poligon
+denah UMM Kampus III Malang, serta perombakan menyeluruh antarmuka mobile
+menggunakan sistem desain Clean Monochrome Editorial (gaya Instagram x Quora).
+
+--------------------------------------------------------------------------------
+2. RINCIAN PEKERJAAN TEKNIS YANG TELAH DISELESAIKAN
+--------------------------------------------------------------------------------
+
+A. Penyimpanan Terenkripsi & Autentikasi Bertahap (expo-secure-store)
+   File terkait:
+   - lib/actions/secureStore.actions.ts
+   - lib/supabase.ts
+   - hooks/useAuth.ts
+   - app/(auth)/login.tsx, app/(auth)/register.tsx
+   - components/auth/AuthSheet.tsx
+
+   Hasil pekerjaan:
+   1) Membangun adapter penyimpanan terenkripsi berbasis hardware menggunakan
+      expo-secure-store yang terhubung langsung ke klien Supabase Auth.
+   2) Menambahkan validasi dan sanitasi kunci penyimpanan (alfanumerik, titik,
+      strip, underscore) agar bebas dari error karakter ilegal di native OS.
+   3) Menerapkan alur Deferred Authentication melalui komponen AuthSheet:
+      pengguna tamu tetap dapat menjelajah feed, melihat peta risiko kampus,
+      dan menyimpan draf laporan saat darurat, sementara autentikasi diminta
+      saat mempublikasikan laporan atau memberikan konfirmasi dukungan.
+
+B. Arsitektur Offline-First & Scoped Storage (expo-file-system + TUS Upload)
+   File terkait:
+   - lib/actions/draft.actions.ts
+   - lib/actions/photo.actions.ts
+   - lib/actions/upload.actions.ts
+   - lib/constants/storage.constants.ts
+   - lib/types/storage.types.ts
+   - app/(tabs)/my-reports.tsx
+
+   Hasil pekerjaan:
+   1) Implementasi penuh siklus CRUD draf laporan offline (simpan, baca,
+      daftar antrean, hapus) di direktori sandbox aplikasi menggunakan
+      expo-file-system.
+   2) Validasi ketat batas ukuran foto bukti maksimal 10 MB dan pembagian
+      potongan unggahan (chunking) 6 MB.
+   3) Pembuatan state machine pengunggahan TUS resumable (pending, uploading,
+      paused, done, failed) beserta logika keputusan retry/fallback ketika
+      koneksi jaringan kampus tidak stabil atau terputus.
+
+C. Manajemen Izin Runtime Just-In-Time (JIT) & Live Camera (expo-camera)
+   File terkait:
+   - lib/actions/permission.actions.ts
+   - app/(tabs)/report.tsx
+
+   Hasil pekerjaan:
+   1) Penyediaan pesan edukatif (rationale) yang jelas sebelum meminta izin
+      akses kamera dan lokasi perangkat sesuai prinsip privasi pengguna.
+   2) Integrasi komponen live viewfinder <CameraView> dari expo-camera untuk
+      pengambilan bukti foto lapangan secara langsung tanpa akses galeri
+      (memenuhi PRD F-01 dan F-09 untuk mencegah unggahan foto lama).
+   3) Penyederhanaan alur pelaporan menjadi 2 tahap cepat: Live Camera dengan
+      indikator GPS real-time, dilanjutkan layar komposer satu halaman lengkap
+      dengan tombol "Simpan Draf" (offline) dan "Bagikan Laporan" (online).
+
+D. Geofencing Poligon Denah UMM Kampus III Malang & Radius Duplikat 10m
+   File terkait:
+   - data/campusZones.ts
+   - lib/actions/geo.actions.ts
+   - data/mockIncidents.ts
+   - supabase/migrations/20261123150000_init_mamori_schema.sql
+   - supabase/seed.sql
+
+   Hasil pekerjaan:
+   1) Pemetaan koordinat poligon batas pagar resmi UMM Kampus III Terpadu
+      Tlogomas (serta dukungan pemilih UMM Kampus II Bendungan Sutami dan
+      UMM Kampus I Jl. Bandung).
+   2) Penempatan titik gedung dan aset keselamatan nyata di UMM Kampus III:
+      GKB I, GKB II, GKB III (Teknik), GKB IV, Gedung Rektorat, Perpustakaan
+      Pusat, Masjid AR Fachruddin, Titik Kumpul Helipad, dan UMM Dome.
+   3) Implementasi algoritma Ray-Casting (isPointInsidePolygon) untuk menolak
+      laporan di luar batas area denah kampus (memenuhi PRD F-08), dilengkapi
+      mode simulasi posisi di GKB III untuk kemudahan pengujian di luar kampus.
+   4) Penyesuaian radius deteksi laporan duplikat menjadi 10 meter agar presisi
+      pada skala satu koridor/gedung kampus tanpa menabrak gedung bersebelahan.
+   5) Penyiapan skema SQL database Supabase/PostGIS beserta seed data akun uji
+      (mahasiswa, staf Sarpras, admin) dan titik evakuasi UMM Kampus III.
+
+E. Perombakan Navigasi & Antarmuka Pengguna (Clean Monochrome Editorial)
+   File terkait:
+   - package.json, index.ts, app.json, app/_layout.tsx, app/(tabs)/_layout.tsx
+   - constants/tokens.ts, types/incident.ts
+   - app/(tabs)/index.tsx, components/feed/IncidentFeedCard.tsx
+   - app/(tabs)/map.tsx, components/map/MapViewLBS.tsx,
+     components/map/MapViewLBS.web.tsx, components/map/IncidentSummaryCard.tsx
+   - app/(tabs)/profile.tsx
+
+   Hasil pekerjaan:
+   1) Mengaktifkan entri utama expo-router/entry dan skema deep link "mamori"
+      sehingga seluruh rute navigasi tab berjalan stabil tanpa crash.
+   2) Merombak Bottom Tab Bar menjadi 5 ikon minimalis dengan dukungan penuh
+      useSafeAreaInsets() di seluruh layar.
+   3) Mendesain ulang lini masa Feed menjadi tampilan full-bleed putih bersih
+      bergaya gabungan Instagram x Quora: switcher "Untuk Anda / Terdekat",
+      narasi masalah tajam di atas foto 4:3, glass tag GPS, dan tombol dukungan
+      "Masih ada" tanpa polusi warna kategori berlebih.
+   4) Mengganti simulasi kotak peta lama menjadi peta interaktif layar penuh
+      menggunakan react-native-maps (<MapView>, <Polygon>, <Marker>, <Circle>)
+      untuk perangkat native serta Leaflet Carto Light untuk pengujian Web.
+
+--------------------------------------------------------------------------------
+3. HASIL PENGUJIAN & VERIFIKASI KODE
+--------------------------------------------------------------------------------
+Seluruh modul yang dikerjakan pada minggu ke-2 telah diverifikasi otomatis:
+
+- Pemeriksaan Tipe Aplikasi (npx tsc --noEmit)        : LULUS (0 error)
+- Pemeriksaan Tipe Pengujian (npm run typecheck:test) : LULUS (0 error)
+- Eksekusi Unit Testing (npm test)                    : LULUS (53/53 tes)
+  Rincian 14 suite pengujian (53 skenario):
+  1) tests/draft.test.ts       : Validasi struktur, serialisasi JSON, & CRUD
+                                 draf offline di Scoped Storage.
+  2) tests/haversine.test.ts   : Kalkulasi jarak nyata, deteksi radius duplikat,
+                                 & validasi poligon geofence UMM Kampus III.
+  3) tests/permission.test.ts  : Rationale edukatif & fallback aman izin JIT.
+  4) tests/secureStore.test.ts : Sanitasi kunci, simpan/baca/hapus terenkripsi,
+                                 & kompatibilitas adapter Supabase Auth.
+  5) tests/storage.test.ts     : Path UUID foto, batas 10 MB, chunk 6 MB, &
+                                 state machine resumable upload TUS.
+
+--------------------------------------------------------------------------------
+4. RENCANA KERJA MINGGU KE-3 (PERTEMUAN 11 — MILESTONE 3)
+--------------------------------------------------------------------------------
+1) Membangun arsitektur state management terpusat menggunakan Zustand (UDF)
+   dengan precision selectors sesuai bobot rubrik 20%.
+2) Mengimplementasikan RxJS Pipeline (debounceTime, distinctUntilChanged,
+   switchMap) pada pencarian insiden dan penapisan peta reaktif.
+3) Menghubungkan lini masa, pelaporan kamera, dan peta LBS secara langsung ke
+   tabel & Realtime WebSocket Supabase beserta mekanisme offline fallback.
+================================================================================

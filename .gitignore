@@ -43,3 +43,11 @@ yarn-error.*
 .env
 
 .vscode
+
+supabase/.temp/
+
+schema.drawio.sql
+schema.sql
+powershell.cmd
+
+

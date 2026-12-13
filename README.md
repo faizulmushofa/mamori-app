@@ -92,6 +92,11 @@ mamori-app/
 
 Tekan `a` untuk Android Emulator, `i` untuk iOS Simulator, atau `w` untuk Web.
 
+> **Autentikasi:** lihat [`docs/AUTH.md`](docs/AUTH.md) untuk aturan kata sandi,
+> alur pendaftaran, dan cara mengaktifkan Google Sign-In. Dokumen itu juga
+> menjelaskan beda **OAuth Server** Supabase dengan provider Google agar
+> callback URL tidak tertukar.
+
 ---
 
 ## Alur Kolaborasi & Git Workflow
@@ -109,6 +114,7 @@ Buat branch baru dari `dev` dengan format:
 - `feat/nama-fitur` (contoh: `feat/camera-location`, `feat/duplicate-detection`)
 - `fix/nama-bug` (contoh: `fix/gps-drift`, `fix/auth-persist`)
 - `refactor/komponen` (contoh: `refactor/zustand-store`)
+- `logic/milestone-N-fitur` (contoh: `logic/milestone-2-offline-storage`) — khusus milestone yang hanya berisi logic tanpa UI
 
 ---
 
