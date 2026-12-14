@@ -1,0 +1,131 @@
+================================================================================
+LAPORAN PROGRES MINGGU KE-1 (PERTEMUAN 9 — MILESTONE 1)
+PROYEK TUGAS BESAR PEMROGRAMAN MOBILE: MAMORI
+================================================================================
+
+Tanggal Laporan : 23 November 2026
+Topik Proyek    : SDG 11 — Civic Pulse & Community Disaster Management
+Studi Kasus     : Universitas Muhammadiyah Malang (UMM) Kampus III Terpadu
+                  (Jl. Raya Tlogomas No. 246, Lowokwaru, Kota Malang)
+Branch Git      : feat/milestone-1-lbs-map, refactor/lib-layer, feat/ui-pertemuan-9
+Target Silabus  : Sub-CPMK 7 — Inisialisasi Modul LBS, Pemetaan Interaktif,
+                  & Komputasi Spasial (Haversine)
+
+--------------------------------------------------------------------------------
+1. RINGKASAN CAPAIAN MINGGU KE-1
+--------------------------------------------------------------------------------
+Pada minggu ke-1 pengerjaan proyek (Pertemuan 9 / Milestone 1), tim telah
+menyelesaikan inisialisasi proyek Expo beserta konfigurasi awal Supabase,
+penyusunan dokumen PRD dan ringkasan spesifikasi 7 minggu, implementasi modul
+Location-Based Services (LBS) dan kalkulasi jarak spasial Haversine, penyiapan
+CI pipeline GitHub Actions, restrukturisasi layer logika ke `lib/actions` dan
+`lib/types`, serta integrasi antarmuka peta interaktif dan deteksi laporan
+duplikat pada cabang UI Pertemuan 9.
+
+--------------------------------------------------------------------------------
+2. RINCIAN PEKERJAAN TEKNIS YANG TELAH DISELESAIKAN
+--------------------------------------------------------------------------------
+
+A. Inisialisasi Proyek, Dokumentasi Spesifikasi, & Alur Kerja Git
+   Commit terkait:
+   - edc498b, 5c503a6, 6772bef, bda3288 (18 November 2026)
+   - e2d8d1b, e8590d6 (23 November 2026)
+
+   File terkait:
+   - package.json, tsconfig.json, app.json, index.ts, App.tsx
+   - lib/supabase.ts, .env.example, README.md
+   - docs/spesification/PRD - MAMORI — Platform Pelaporan dan Kesiapsiagaan Kampus.md
+   - docs/spesification/RINGKASAN_SPESIFIKASI.md
+   - docs/spesification/Spesifikasi Proyek Pemrograman Mobile.md
+
+   Hasil pekerjaan:
+   1) Menginisialisasi proyek Expo/React Native dengan TypeScript dan klien
+      awal Supabase (`lib/supabase.ts`).
+   2) Menyusun dokumen PRD MAMORI dan menyelaraskan ruang lingkup dengan
+      Topik B (SDG 11) serta pembagian milestone 7 minggu (Pertemuan 9–15).
+   3) Mendokumentasikan alur kerja Git tim (`README.md`), panduan clone vs fork,
+      serta konvensi penamaan branch (`logic/milestone-N`).
+
+B. Modul Location-Based Services (LBS) & Komputasi Spasial Haversine
+   Commit terkait:
+   - 19c1b84, f161e36, 4227335, bf8cedc, 9bb590e (23 November 2026)
+   - Merge PR #1 (e98402b), PR #2 (9f60f13), PR #3 (3408ce6)
+
+   File terkait:
+   - package.json (expo-location, react-native-maps, @types/node)
+   - lib/actions/geo.actions.ts, lib/types/geo.types.ts
+     (direfaktor dari utils/haversine.ts dan utils/types/haversine.types.ts)
+   - lib/actions/location.actions.ts, lib/types/location.types.ts
+   - hooks/useLocationTracking.ts, hooks/types/useLocationTracking.types.ts
+
+   Hasil pekerjaan:
+   1) Menambahkan dependensi `expo-location`, `react-native-maps`, dan
+      `@types/node`.
+   2) Mengimplementasikan kalkulasi jarak spasial dengan formulasi Haversine
+      untuk perhitungan jarak antar koordinat dan deteksi laporan duplikat
+      pada radius 25 meter.
+   3) Membangun custom hook `useLocationTracking` dengan `distanceInterval`
+      adaptif serta memisahkan logika pemetaan/lokasi ke layer `lib/actions/`
+      dan `lib/types/`.
+
+C. Antarmuka Peta Interaktif Pertemuan 9 & Deteksi Duplikat
+   Commit terkait:
+   - 0fe67f3 (yaaatun, 23 November 2026)
+   - Merge PR #5 (72e26b8, feat/ui-pertemuan-9)
+
+   File terkait:
+   - app/_layout.tsx, app/(tabs)/_layout.tsx, app/(tabs)/index.tsx
+   - components/map/MapViewLBS.tsx
+   - components/map/IncidentSummaryCard.tsx
+   - components/map/DuplicateDetectionModal.tsx
+   - lib/tokens.ts, lib/types.ts, lib/haversine.ts, lib/mockIncidents.ts
+
+   Hasil pekerjaan:
+   1) Mengintegrasikan struktur navigasi tab dengan Expo Router (`app/_layout.tsx`
+      dan `app/(tabs)/_layout.tsx`).
+   2) Membangun komponen peta LBS (`MapViewLBS.tsx`) dengan custom markers
+      insiden, kartu ringkasan insiden (`IncidentSummaryCard.tsx`), serta
+      modal konfirmasi deteksi laporan duplikat (`DuplicateDetectionModal.tsx`).
+   3) Menyediakan token desain (`lib/tokens.ts`) dan data simulasi awal
+      (`lib/mockIncidents.ts`).
+
+D. Pengujian Spasial & Continuous Integration (CI)
+   Commit terkait:
+   - 124bb27, 6d8965e, 4dde332 (23 November 2026)
+
+   File terkait:
+   - data/locations.ts
+   - tests/haversine.test.ts, tests/tsconfig.json
+   - .github/workflows/ci.yml
+
+   Hasil pekerjaan:
+   1) Menambahkan skenario data lokasi nyata (`data/locations.ts`) dan unit
+      test `tests/haversine.test.ts` yang mencakup jarak antar lokasi nyata,
+      deteksi duplikat radius 25 m, serta kasus tepi (titik identik, sifat
+      simetris, dan nilai non-negatif/bukan NaN).
+   2) Menambahkan workflow GitHub Actions (`.github/workflows/ci.yml`) untuk
+      otomatisasi typecheck dan eksekusi unit test pada setiap perubahan kode.
+
+--------------------------------------------------------------------------------
+3. HASIL PENGUJIAN & VERIFIKASI KODE
+--------------------------------------------------------------------------------
+Verifikasi pada cakupan Milestone 1:
+
+- Workflow CI (.github/workflows/ci.yml) : Terkonfigurasi untuk typecheck & test
+- Unit Testing (tests/haversine.test.ts) : Mencakup 3 grup skenario
+  (jarak antar lokasi nyata, deteksi duplikat radius 25 m, dan 3 kasus tepi
+  sifat rumus Haversine).
+  Catatan: Laporan ini disusun secara retrospektif dari riwayat commit Git;
+  hasil eksekusi aktual pada saat commit tidak dijalankan ulang pada snapshot
+  Milestone 1.
+
+--------------------------------------------------------------------------------
+4. RENCANA KERJA MINGGU KE-2 (PERTEMUAN 10 — MILESTONE 2)
+--------------------------------------------------------------------------------
+1) Mengimplementasikan penyimpanan token/sesi terenkripsi menggunakan
+   `expo-secure-store` dan alur autentikasi bertahap.
+2) Membangun arsitektur offline-first & Scoped Storage untuk draf laporan
+   menggunakan `expo-file-system`.
+3) Mengimplementasikan manajemen izin runtime Just-In-Time (JIT) untuk kamera
+   dan lokasi serta integrasi live camera (`expo-camera`).
+================================================================================
