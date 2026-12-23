@@ -1,0 +1,46 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_SIGN_IN_ENABLED": "false",
+        "EXPO_PUBLIC_ENFORCE_CAMPUS_EMAIL": "true"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_SIGN_IN_ENABLED": "false",
+        "EXPO_PUBLIC_ENFORCE_CAMPUS_EMAIL": "true"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_SIGN_IN_ENABLED": "false",
+        "EXPO_PUBLIC_ENFORCE_CAMPUS_EMAIL": "true"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

@@ -202,16 +202,27 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
         return;
       }
 
-      const res = await deps.fetchIncidents();
-      set({
-        incidents: res.items,
-        upvotedIds: upvotes,
-        drafts: draftsList,
-        themePreference: savedTheme,
-        isOnline: res.isReachable,
-        dataSource: res.source,
-        isLoadingFeed: false,
-      });
+      try {
+        const res = await deps.fetchIncidents();
+        set({
+          incidents: res.items,
+          upvotedIds: upvotes,
+          drafts: draftsList,
+          themePreference: savedTheme,
+          isOnline: res.isReachable,
+          dataSource: res.source,
+          isLoadingFeed: false,
+        });
+      } catch {
+        set({
+          upvotedIds: upvotes,
+          drafts: draftsList,
+          themePreference: savedTheme,
+          isOnline: false,
+          dataSource: 'offline-cache',
+          isLoadingFeed: false,
+        });
+      }
     },
 
     refreshIncidents: async () => {
@@ -221,13 +232,21 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       }
 
       set({ isRefreshing: true });
-      const res = await deps.fetchIncidents();
-      set({
-        incidents: res.items,
-        isOnline: res.isReachable,
-        dataSource: res.source,
-        isRefreshing: false,
-      });
+      try {
+        const res = await deps.fetchIncidents();
+        set({
+          incidents: res.items,
+          isOnline: res.isReachable,
+          dataSource: res.source,
+          isRefreshing: false,
+        });
+      } catch {
+        set({
+          isOnline: false,
+          dataSource: 'offline-cache',
+          isRefreshing: false,
+        });
+      }
     },
 
     setActiveCampus: (campus) => {

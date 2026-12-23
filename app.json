@@ -8,9 +8,17 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.umm.mamori",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSCameraUsageDescription": "MAMORI membutuhkan akses kamera untuk mengambil bukti foto laporan kondisi fasilitas kampus.",
+        "NSLocationWhenInUseUsageDescription": "MAMORI membutuhkan lokasi GPS untuk menandai titik insiden dan mendeteksi laporan duplikat di area kampus."
+      }
     },
     "android": {
+      "package": "com.mamori.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -18,14 +26,36 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "googleServicesFile": "./google-services (3).json"
     },
     "web": {
+      "output": "static",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "expo-router",
       "expo-secure-store",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MAMORI membutuhkan akses kamera untuk mengambil bukti foto laporan kondisi fasilitas kampus.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MAMORI membutuhkan lokasi GPS untuk menandai titik insiden dan mendeteksi laporan duplikat di area kampus."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "fef85b4b-c5ea-441c-9ff7-98c7f842cd85"
+      }
+    },
+    "owner": "santun"
   }
 }

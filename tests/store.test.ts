@@ -1,6 +1,7 @@
-import { describe, test } from 'node:test';
+import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMamoriStore } from '../stores/createMamoriStore.ts';
+import { DEFAULT_CAMPUS, UMM_CAMPUSES } from '../data/campusZones.ts';
 import {
   mapFeedViewRowToIncident,
   isTransportOrNetworkError,
@@ -299,5 +300,169 @@ describe('Deteksi Jaringan vs Error Skema Supabase', () => {
     await store.getState().setThemePreference('dark');
     assert.equal(store.getState().themePreference, 'dark');
     assert.equal(savedTheme, 'dark');
+  });
+});
+
+describe('Zustand Store — Isolasi State Awal, Loading, Selector, & Error Handling', () => {
+  let ctx: ReturnType<typeof createTestStore>;
+
+  // Reset instance store baru sebelum setiap test agar 100% terisolasi.
+  beforeEach(() => {
+    ctx = createTestStore();
+  });
+
+  test('state awal bersih dan deterministik sebelum hydrate', () => {
+    const state = ctx.store.getState();
+    assert.deepEqual(state.incidents, []);
+    assert.deepEqual(state.upvotedIds, {});
+    assert.deepEqual(state.resolvedVotedIds, {});
+    assert.equal(state.activeCampus.id, DEFAULT_CAMPUS.id);
+    assert.equal(state.isLoadingFeed, false);
+    assert.equal(state.isRefreshing, false);
+    assert.equal(state.isOnline, true);
+    assert.equal(state.simulateOffline, false);
+    assert.equal(state.syncBanner.status, 'idle');
+    assert.equal(state.themePreference, 'system');
+  });
+
+  test('hydrateStore & refreshIncidents mengelola loading state (true -> false) dan selector kampus', async () => {
+    const loadingHistory: boolean[] = [];
+    const refreshingHistory: boolean[] = [];
+
+    const unsubLoad = ctx.store.subscribe((s) => {
+      if (loadingHistory[loadingHistory.length - 1] !== s.isLoadingFeed) {
+        loadingHistory.push(s.isLoadingFeed);
+      }
+    });
+    await ctx.store.getState().hydrateStore();
+    unsubLoad();
+
+    const unsubRefresh = ctx.store.subscribe((s) => {
+      if (refreshingHistory[refreshingHistory.length - 1] !== s.isRefreshing) {
+        refreshingHistory.push(s.isRefreshing);
+      }
+    });
+    await ctx.store.getState().refreshIncidents();
+    unsubRefresh();
+
+    assert.deepEqual(loadingHistory, [true, false]);
+    assert.deepEqual(refreshingHistory, [true, false]);
+    assert.equal(ctx.store.getState().incidents.length, 1);
+
+    // Selector & derived state: ganti kampus aktif & hitung insiden per kampus
+    ctx.store.getState().setActiveCampus(UMM_CAMPUSES[1]);
+    const state = ctx.store.getState();
+    assert.equal(state.activeCampus.id, 'umm-2');
+    const inActiveCampus = state.incidents.filter(
+      (i) => (i.campusId ?? 'umm-3') === state.activeCampus.id
+    );
+    assert.equal(inActiveCampus.length, 0);
+  });
+
+  test('addOrPublishIncident menambahkan laporan baru di awal list dan removeOfflineDraft menghapus draf', async () => {
+    const draft: ReportDraft = {
+      id: 'draft-del-1',
+      reportId: 'rep-del-1',
+      createdAt: '2026-12-20T01:00:00Z',
+      updatedAt: '2026-12-20T01:00:00Z',
+      coords: { latitude: -7.921182, longitude: 112.599301 },
+      capturedAt: '2026-12-20T01:00:00Z',
+      category: 'fasilitas',
+      description: 'Pintu Kelas Rusak',
+      severity: 'sedang',
+      photo: { id: 'p1', fileName: 'p1.jpg', mimeType: 'image/jpeg', bytes: 1024 },
+      upload: {
+        provider: 'tus',
+        status: 'pending',
+        objectPath: 'u1/d1.jpg',
+        uploadUrl: null,
+        bytesUploaded: 0,
+        totalBytes: 1024,
+        updatedAt: '2026-12-20T01:00:00Z',
+        error: null,
+      },
+    };
+    const isolated = createTestStore([draft]);
+    await isolated.store.getState().reloadDrafts();
+    assert.equal(isolated.store.getState().drafts.length, 1);
+
+    await isolated.store.getState().removeOfflineDraft('draft-del-1');
+    assert.equal(isolated.store.getState().drafts.length, 0);
+    assert.equal(isolated.getStoredDrafts().length, 0);
+
+    const published = await isolated.store.getState().addOrPublishIncident({
+      title: 'Kran Masjid Bocor',
+      description: 'Air mengalir terus di area wudhu.',
+      category: 'drainase',
+      severity: 'sedang',
+      coordinates: { latitude: -7.919634, longitude: 112.595556 },
+      campusId: 'umm-3',
+      reporterName: 'Ahmad Faizul',
+    });
+
+    assert.equal(published.syncedRemotely, true);
+    assert.equal(isolated.store.getState().incidents[0].title, 'Kran Masjid Bocor');
+  });
+
+  test('penanganan error: fetchIncidents gagal mereset loading state dan syncPendingDrafts mempertahankan draf saat gagal', async () => {
+    const failingDraft: ReportDraft = {
+      id: 'draft-fail-1',
+      reportId: 'rep-fail-1',
+      createdAt: '2026-12-20T02:00:00Z',
+      updatedAt: '2026-12-20T02:00:00Z',
+      coords: { latitude: -7.921182, longitude: 112.599301 },
+      capturedAt: '2026-12-20T02:00:00Z',
+      category: 'listrik',
+      description: 'Stopkontak Rusak\nBerbahaya saat hujan',
+      severity: 'tinggi',
+      photo: { id: 'p2', fileName: 'p2.jpg', mimeType: 'image/jpeg', bytes: 2048 },
+      upload: {
+        provider: 'tus',
+        status: 'pending',
+        objectPath: 'u1/d2.jpg',
+        uploadUrl: null,
+        bytesUploaded: 0,
+        totalBytes: 2048,
+        updatedAt: '2026-12-20T02:00:00Z',
+        error: null,
+      },
+    };
+    let drafts = [failingDraft];
+    let shouldFailFetch = true;
+
+    const failingStore = createMamoriStore({
+      fetchIncidents: async () => {
+        if (shouldFailFetch) {
+          throw new Error('Network down');
+        }
+        return { items: [], source: 'remote', isReachable: true };
+      },
+      submitIncidentRemote: async () => {
+        throw new Error('Upload gagal');
+      },
+      toggleUpvoteRemote: async () => null,
+      saveCachedIncidents: async () => {},
+      loadCachedUpvotes: async () => ({}),
+      saveCachedUpvotes: async () => {},
+      listLocalDrafts: async () => [...drafts],
+      deleteLocalDraft: async (id) => {
+        drafts = drafts.filter((d) => d.id !== id);
+      },
+    });
+
+    await failingStore.getState().hydrateStore();
+    assert.equal(failingStore.getState().isLoadingFeed, false);
+
+    await failingStore.getState().refreshIncidents();
+    assert.equal(failingStore.getState().isRefreshing, false);
+    assert.equal(failingStore.getState().dataSource, 'offline-cache');
+
+    // Kembali online lalu sync gagal -> draf lokal tidak boleh hilang & banner jadi error
+    shouldFailFetch = false;
+    await failingStore.getState().setConnectivity(true, { canAutoSync: false });
+    const syncedCount = await failingStore.getState().syncPendingDrafts();
+    assert.equal(syncedCount, 0);
+    assert.equal(drafts.length, 1, 'Draf gagal harus tetap aman di penyimpanan lokal');
+    assert.equal(failingStore.getState().syncBanner.status, 'error');
   });
 });
