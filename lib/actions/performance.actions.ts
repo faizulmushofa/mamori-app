@@ -48,6 +48,7 @@ export interface ComparableIncidentFeedCardProps {
   incident: IncidentItem;
   distanceMeters: number | null;
   hasUpvoted?: boolean;
+  isOwnReport?: boolean;
   hasResolvedVote?: boolean;
   isHighlighted?: boolean;
   onUpvote: (incidentId: string, voteType?: IncidentVoteType) => void;
@@ -67,6 +68,7 @@ export function areIncidentFeedCardPropsEqual(
   next: ComparableIncidentFeedCardProps
 ): boolean {
   if (Boolean(prev.hasUpvoted) !== Boolean(next.hasUpvoted)) return false;
+  if (Boolean(prev.isOwnReport) !== Boolean(next.isOwnReport)) return false;
   if (Boolean(prev.hasResolvedVote) !== Boolean(next.hasResolvedVote)) return false;
   if (Boolean(prev.isHighlighted) !== Boolean(next.isHighlighted)) return false;
   if (prev.distanceMeters !== next.distanceMeters) return false;

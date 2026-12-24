@@ -255,7 +255,83 @@ function resolvePhotoMime(contentType: string | null, uri: string): string {
   return 'image/jpeg';
 }
 
-async function preparePhotoBinary(photoUri?: string | null): Promise<{
+export function decodeBase64ToArrayBuffer(base64: string): ArrayBuffer {
+  const clean = base64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+  if (typeof Buffer !== 'undefined') {
+    const buf = Buffer.from(clean, 'base64');
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  }
+  const binaryStr = atob(clean);
+  const len = binaryStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+/**
+ * Memastikan buffer benar-benar berisi header format gambar (JPEG/PNG/WebP/GIF/HEIC),
+ * bukan teks error HTTP seperti "File not found" (14 byte) dari fetch(file://).
+ */
+export function isLikelyImageBuffer(buffer: ArrayBuffer): boolean {
+  if (!buffer || buffer.byteLength < 12) return false;
+  const b = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 16));
+  // JPEG: FF D8 FF
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return true;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+    return true;
+  }
+  // WebP: "RIFF" .... "WEBP"
+  if (
+    b[0] === 0x52 &&
+    b[1] === 0x49 &&
+    b[2] === 0x46 &&
+    b[3] === 0x46 &&
+    b[8] === 0x57 &&
+    b[9] === 0x45 &&
+    b[10] === 0x42 &&
+    b[11] === 0x50
+  ) {
+    return true;
+  }
+  // GIF: "GIF8"
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) {
+    return true;
+  }
+  // ISO BMFF (HEIC/HEIF/AVIF): bytes 4..7 == "ftyp"
+  if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+    return true;
+  }
+  return false;
+}
+
+function detectMimeFromMagicBytes(
+  buffer: ArrayBuffer,
+  fallbackMime: string
+): string {
+  const b = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 12));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+    return 'image/png';
+  }
+  if (
+    b[0] === 0x52 &&
+    b[1] === 0x49 &&
+    b[2] === 0x46 &&
+    b[3] === 0x46 &&
+    b[8] === 0x57 &&
+    b[9] === 0x45 &&
+    b[10] === 0x42 &&
+    b[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  return fallbackMime;
+}
+
+export async function preparePhotoBinary(photoUri?: string | null): Promise<{
   buffer: ArrayBuffer;
   bytes: number;
   mimeType: string;
@@ -265,22 +341,86 @@ async function preparePhotoBinary(photoUri?: string | null): Promise<{
     return null;
   }
 
-  try {
-    const response = await fetch(photoUri);
-    const buffer = await response.arrayBuffer();
-    const bytes = buffer.byteLength;
-    const validation = validatePhotoSize(bytes);
-    if (!validation.ok) {
-      return null;
+  let buffer: ArrayBuffer | null = null;
+  let headerContentType: string | null = null;
+
+  if (photoUri.startsWith('data:')) {
+    try {
+      const headerPart = photoUri.slice(5, photoUri.indexOf(','));
+      headerContentType = headerPart.split(';')[0] || null;
+      buffer = decodeBase64ToArrayBuffer(photoUri);
+    } catch {
+      buffer = null;
     }
-    const mimeType = resolvePhotoMime(
-      response.headers.get('content-type'),
-      photoUri
-    );
-    return { buffer, bytes, mimeType };
-  } catch {
+  } else {
+    const isLocalNativeUri =
+      photoUri.startsWith('file://') ||
+      photoUri.startsWith('content://') ||
+      photoUri.startsWith('ph://') ||
+      photoUri.startsWith('/');
+
+    if (isLocalNativeUri) {
+      // 1. Expo SDK 58 JSI File API (membaca byte file:// langsung tanpa jembatan fetch)
+      try {
+        const { File } = await import('expo-file-system');
+        const nativeFile = new File(photoUri);
+        const candidate = await nativeFile.arrayBuffer();
+        if (isLikelyImageBuffer(candidate)) {
+          buffer = candidate;
+        }
+      } catch {
+        // Lanjut ke fallback legacy FileSystem
+      }
+
+      // 2. Fallback expo-file-system/legacy (mendukung content:// Android & Expo Go)
+      if (!buffer) {
+        try {
+          const LegacyFS = await import('expo-file-system/legacy');
+          const b64 = await LegacyFS.readAsStringAsync(photoUri, {
+            encoding: LegacyFS.EncodingType?.Base64 ?? 'base64',
+          });
+          if (b64) {
+            const candidate = decodeBase64ToArrayBuffer(b64);
+            if (isLikelyImageBuffer(candidate)) {
+              buffer = candidate;
+            }
+          }
+        } catch {
+          // Lanjut ke fallback terakhir bila non-native
+        }
+      }
+    }
+
+    // 3. Fallback Web (blob: URI) — wajib cek response.ok & magic bytes gambar
+    if (!buffer && !photoUri.startsWith('file://')) {
+      try {
+        const response = await fetch(photoUri);
+        if (response.ok) {
+          headerContentType = response.headers.get('content-type');
+          const candidate = await response.arrayBuffer();
+          if (isLikelyImageBuffer(candidate)) {
+            buffer = candidate;
+          }
+        }
+      } catch {
+        buffer = null;
+      }
+    }
+  }
+
+  if (!buffer || !isLikelyImageBuffer(buffer)) {
     return null;
   }
+
+  const bytes = buffer.byteLength;
+  const validation = validatePhotoSize(bytes);
+  if (!validation.ok) {
+    return null;
+  }
+
+  const fallbackMime = resolvePhotoMime(headerContentType, photoUri);
+  const mimeType = detectMimeFromMagicBytes(buffer, fallbackMime);
+  return { buffer, bytes, mimeType };
 }
 
 /**
@@ -600,6 +740,49 @@ export async function addIncidentPhotoToSupabase(
       resolved: false,
       errorMessage: err instanceof Error ? err.message : 'Gagal mengunggah foto.',
     };
+  }
+}
+
+/**
+ * Membaca daftar suara ('still_there' & 'resolved') milik pengguna aktif langsung dari DB
+ * agar pergantian akun pada perangkat yang sama tidak mewarisi state upvote akun sebelumnya.
+ */
+export async function fetchUserConfirmationVotes(userId: string): Promise<{
+  upvotedIds: Record<string, boolean>;
+  resolvedVotedIds: Record<string, boolean>;
+}> {
+  const empty = {
+    upvotedIds: {} as Record<string, boolean>,
+    resolvedVotedIds: {} as Record<string, boolean>,
+  };
+  if (!userId) return empty;
+
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase
+      .from('incident_confirmations')
+      .select('incident_id, vote_type')
+      .eq('user_id', userId);
+
+    if (error || !Array.isArray(data)) return empty;
+
+    const upvotedIds: Record<string, boolean> = {};
+    const resolvedVotedIds: Record<string, boolean> = {};
+    for (const row of data as {
+      incident_id?: string;
+      vote_type?: string;
+    }[]) {
+      if (!row.incident_id) continue;
+      if (row.vote_type === 'resolved') {
+        resolvedVotedIds[row.incident_id] = true;
+      } else if (row.vote_type === 'still_there') {
+        upvotedIds[row.incident_id] = true;
+      }
+    }
+
+    return { upvotedIds, resolvedVotedIds };
+  } catch {
+    return empty;
   }
 }
 

@@ -7,7 +7,7 @@ let defaultBaseDir = '/tmp/mamori_documents/';
 
 async function getNativeFileSystem(): Promise<any | null> {
   try {
-    return await import('expo-file-system');
+    return await import('expo-file-system/legacy');
   } catch {
     return null;
   }

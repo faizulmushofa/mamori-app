@@ -6,6 +6,7 @@ import { createStyles } from '../../styles/my-reports.style';
 import {
   CATEGORY_METADATA,
   STATUS_METADATA,
+  formatDateWithClock,
   resolveBadgePalette,
 } from '../../lib/constants/incident.constants';
 import type { IncidentItem, IncidentStatus } from '../../lib/types/incident.types';
@@ -171,10 +172,7 @@ export const SubmittedReportCard = memo<SubmittedReportCardProps>(
 
         <View style={styles.itemFooter}>
           <Text style={styles.footerMeta}>
-            {new Date(item.createdAt).toLocaleDateString('id-ID', {
-              day: 'numeric',
-              month: 'short',
-            })}
+            {formatDateWithClock(item.createdAt)}
           </Text>
           <Text style={styles.footerMetaStrong}>
             ▲ {item.confirmationsCount} konfirmasi · {(item.photos?.length ?? (item.photoUrl ? 1 : 0))} foto

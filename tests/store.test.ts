@@ -7,6 +7,11 @@ import {
   isTransportOrNetworkError,
 } from '../lib/actions/incident.actions.ts';
 import { sanitizeCachedIncidents } from '../lib/actions/cache.actions.ts';
+import {
+  formatClockTime,
+  formatDateWithClock,
+  formatFeedTimestamp,
+} from '../lib/constants/incident.constants.ts';
 import { getThemeColors } from '../styles/theme.ts';
 import type { IncidentItem } from '../lib/types/incident.types.ts';
 import type { ReportDraft } from '../lib/types/storage.types.ts';
@@ -464,5 +469,208 @@ describe('Zustand Store — Isolasi State Awal, Loading, Selector, & Error Handl
     assert.equal(syncedCount, 0);
     assert.equal(drafts.length, 1, 'Draf gagal harus tetap aman di penyimpanan lokal');
     assert.equal(failingStore.getState().syncBanner.status, 'error');
+  });
+
+  test('race condition Realtime vs addOrPublishIncident: tidak menggandakan ID dan menjaga photoUrl', async () => {
+    const sharedId = '62dc112b-69c1-40f8-a920-4bd5cf238cbe';
+    const uploadedUrl =
+      'https://viesbmmopcklktudouuk.supabase.co/storage/v1/object/public/report-photos/u1/a953.jpg';
+    let remoteRows: IncidentItem[] = [];
+
+    const raceStore = createMamoriStore({
+      fetchIncidents: async () => ({
+        items: remoteRows,
+        source: 'remote',
+        isReachable: true,
+      }),
+      submitIncidentRemote: async (payload) => {
+        // Simulasi sinyal Realtime INSERT masuk sebelum confirm_photo_upload selesai
+        remoteRows = [
+          {
+            id: sharedId,
+            campusId: 'umm-3',
+            title: payload.title,
+            description: payload.description,
+            category: payload.category,
+            severity: payload.severity,
+            status: 'dilaporkan',
+            coordinates: payload.coordinates,
+            locationLabel: payload.locationLabel,
+            photoUrl: undefined,
+            reporterName: 'Tester3',
+            createdAt: '2026-12-23T09:55:27Z',
+            updatedAt: '2026-12-23T09:55:27Z',
+            confirmationsCount: 1,
+            commentsCount: 0,
+          },
+        ];
+        await raceStore.getState().refreshIncidents();
+
+        return {
+          incidentId: sharedId,
+          photoUrl: uploadedUrl,
+          photoUrls: [uploadedUrl],
+          syncedRemotely: true,
+        };
+      },
+      toggleUpvoteRemote: async () => null,
+      saveCachedIncidents: async () => {},
+      loadCachedUpvotes: async () => ({}),
+      saveCachedUpvotes: async () => {},
+      listLocalDrafts: async () => [],
+      deleteLocalDraft: async () => {},
+    });
+
+    await raceStore.getState().addOrPublishIncident({
+      title: 'Lampu di bawah tangga Kantek',
+      description: 'Lampu tidak menyala',
+      category: 'listrik',
+      severity: 'rendah',
+      coordinates: { latitude: -7.9211154, longitude: 112.5992504 },
+      campusId: 'umm-3',
+      photoUrl: 'file:///cache/Camera/test.jpg',
+      reporterName: 'Tester3',
+    });
+
+    const afterPublish = raceStore.getState().incidents;
+    assert.equal(afterPublish.length, 1, 'ID laporan tidak boleh duplikat di store');
+    assert.equal(afterPublish[0].id, sharedId);
+    assert.equal(afterPublish[0].photoUrl, uploadedUrl);
+    assert.equal(afterPublish[0].photos?.length, 1);
+
+    // Jika refresh in-flight lama baru selesai tanpa photoUrl, photoUrl valid tidak boleh hilang
+    await raceStore.getState().refreshIncidents();
+    assert.equal(raceStore.getState().incidents.length, 1);
+    assert.equal(raceStore.getState().incidents[0].photoUrl, uploadedUrl);
+  });
+
+  test('pelapor sendiri tidak bisa menambah dukungan still_there di atas 1, pengguna lain bisa', async () => {
+    let remoteCalls = 0;
+    const reporterId = 'user-pelapor-1';
+    const otherUserId = 'user-warga-2';
+    const incId = 'inc-self-upvote-1';
+
+    const store = createMamoriStore({
+      fetchIncidents: async () => ({
+        items: [
+          {
+            ...TEST_INCIDENTS[0],
+            id: incId,
+            reporterId,
+            confirmationsCount: 1,
+          },
+        ],
+        source: 'remote',
+        isReachable: true,
+      }),
+      submitIncidentRemote: async () => ({
+        incidentId: incId,
+        photoUrl: null,
+        syncedRemotely: true,
+      }),
+      toggleUpvoteRemote: async () => {
+        remoteCalls += 1;
+        return {
+          upvoted: true,
+          confirmationsCount: 2,
+          resolveVotesCount: 0,
+          status: 'dilaporkan',
+        };
+      },
+      saveCachedIncidents: async () => {},
+      loadCachedUpvotes: async () => ({}),
+      saveCachedUpvotes: async () => {},
+      listLocalDrafts: async () => [],
+      deleteLocalDraft: async () => {},
+    });
+
+    await store.getState().hydrateStore();
+
+    // Pelapor klik dukungan pada laporannya sendiri -> ditolak (tetap 1, 0 remote call)
+    await store.getState().toggleUpvote(incId, 'still_there', reporterId);
+    assert.equal(store.getState().incidents[0].confirmationsCount, 1);
+    assert.equal(remoteCalls, 0);
+
+    // Warga lain klik dukungan -> naik ke 2
+    await store.getState().toggleUpvote(incId, 'still_there', otherUserId);
+    assert.equal(store.getState().incidents[0].confirmationsCount, 2);
+    assert.equal(remoteCalls, 1);
+  });
+
+  test('format jam unggah menampilkan HH:mm deterministik pada Feed dan Aktivitas', () => {
+    const sample = new Date(2026, 11, 23, 17, 8, 0); // 23 Des 2026 17:08 waktu lokal
+    const iso = sample.toISOString();
+    assert.equal(formatClockTime(iso), '17:08');
+    assert.equal(formatDateWithClock(iso), '23 Des 2026 · 17:08');
+
+    const fiveMinLater = sample.getTime() + 5 * 60 * 1000;
+    const feedTs = formatFeedTimestamp(iso, fiveMinLater);
+    assert.equal(feedTs.shortClock, '17:08');
+    assert.equal(feedTs.fullLabel, 'Hari ini, 17:08 · 5 mnt lalu');
+  });
+
+  test('pergantian akun menyinkronkan suara per user dan merekonsiliasi remote.upvoted', async () => {
+    const incId = '713f8ff3-c5a2-4f36-a990-8761836f4ce2';
+    const userA = 'user-tester3';
+    const userB = 'user-mahasiswa';
+
+    const store = createMamoriStore({
+      fetchIncidents: async () => ({
+        items: [
+          {
+            ...TEST_INCIDENTS[0],
+            id: incId,
+            reporterId: userA,
+            confirmationsCount: 1,
+          },
+        ],
+        source: 'remote',
+        isReachable: true,
+      }),
+      submitIncidentRemote: async () => ({
+        incidentId: incId,
+        photoUrl: null,
+        syncedRemotely: true,
+      }),
+      toggleUpvoteRemote: async () => ({
+        upvoted: true,
+        confirmationsCount: 2,
+        resolveVotesCount: 0,
+        status: 'dilaporkan',
+      }),
+      fetchUserVotes: async (
+        uid
+      ): Promise<{
+        upvotedIds: Record<string, boolean>;
+        resolvedVotedIds: Record<string, boolean>;
+      }> => {
+        if (uid === userB) {
+          return { upvotedIds: {}, resolvedVotedIds: {} };
+        }
+        return { upvotedIds: { [incId]: true }, resolvedVotedIds: {} };
+      },
+      saveCachedIncidents: async () => {},
+      // Simulasi sisa cache lama dari akun sebelumnya di perangkat yang sama
+      loadCachedUpvotes: async () => ({ [incId]: true }),
+      saveCachedUpvotes: async () => {},
+      listLocalDrafts: async () => [],
+      deleteLocalDraft: async () => {},
+    });
+
+    await store.getState().hydrateStore();
+    assert.equal(Boolean(store.getState().upvotedIds[incId]), true);
+
+    // Ganti ke akun lain (userB) -> cache suara userA wajib dibersihkan
+    await store.getState().syncUserVotes(userB);
+    assert.equal(Boolean(store.getState().upvotedIds[incId]), false);
+
+    // userB klik dukungan -> confirmationsCount naik ke 2 dan upvotedIds selaras remote.upvoted (true)
+    await store.getState().toggleUpvote(incId, 'still_there', userB);
+    assert.equal(store.getState().incidents[0].confirmationsCount, 2);
+    assert.equal(Boolean(store.getState().upvotedIds[incId]), true);
+
+    // Logout -> state suara kembali kosong
+    await store.getState().syncUserVotes(null);
+    assert.equal(Object.keys(store.getState().upvotedIds).length, 0);
   });
 });

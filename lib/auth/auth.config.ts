@@ -28,7 +28,7 @@ export const CAMPUS_EMAIL_DOMAINS = [
  *
  * PENTING — jangan tertukar:
  * Google Cloud Console memakai redirect URI callback SUPABASE:
- *   https://sufgdgoiuibnnenvuhon.supabase.co/auth/v1/callback
+ *   https://viesbmmopcklktudouuk.supabase.co/auth/v1/callback
  * Itu BUKAN endpoint "OAuth Endpoints" di Dashboard Supabase
  * (/auth/v1/oauth/authorize, /auth/v1/oauth/token). Endpoint tersebut adalah
  * Supabase sebagai Identity Provider untuk pihak ketiga dan tidak dipakai app.

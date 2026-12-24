@@ -11,13 +11,19 @@ import { useAuth } from './useAuth';
  * 3. Memantau perubahan koneksi & AppState dengan pembatalan AbortController saat unmount.
  */
 export function useConnectivityAndRealtimeSync() {
-  const { isAuthenticated, profile } = useAuth();
+  const { isAuthenticated, profile, user } = useAuth();
   const hydrateStore = useMamoriStore((s) => s.hydrateStore);
+  const activeUserId = user?.id ?? null;
 
   // 1. Hidrasi awal saat aplikasi dibuka
   useEffect(() => {
     void hydrateStore();
   }, [hydrateStore]);
+
+  // 1b. Sinkronkan state suara (upvotedIds & resolvedVotedIds) per akun aktif
+  useEffect(() => {
+    void mamoriStore.getState().syncUserVotes(activeUserId);
+  }, [activeUserId]);
 
   // 2. Langganan Supabase Realtime WebSocket + Cleanup ketat saat unmount
   useEffect(() => {

@@ -15,6 +15,8 @@ import { createStyles } from '../../styles/feed.style';
 import {
   CATEGORY_METADATA,
   STATUS_METADATA,
+  formatClockTime,
+  formatDateWithClock,
   resolveBadgePalette,
 } from '../../lib/constants/incident.constants';
 import { formatDistance } from '../../lib/actions/geo.actions';
@@ -23,12 +25,15 @@ import type { IncidentItem, IncidentStatus } from '../../lib/types/incident.type
 export interface IncidentDetailSheetProps {
   incident: IncidentItem | null;
   distanceMeters: number | null;
+  hasUpvoted?: boolean;
+  isOwnReport?: boolean;
   hasResolvedVote?: boolean;
   isStaffOrAdmin?: boolean;
   onClose: () => void;
   onOpenMap: (incident: IncidentItem) => void;
   onPressAuthor?: (userId: string) => void;
   onAddPhoto?: (incident: IncidentItem, mode: 'evidence' | 'resolution') => void;
+  onVoteStillThere?: (incidentId: string) => void;
   onVoteResolved?: (incidentId: string) => void;
   onStaffStatusChange?: (incidentId: string, status: IncidentStatus) => void;
 }
@@ -37,12 +42,15 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
   function IncidentDetailSheet({
     incident,
     distanceMeters,
+    hasUpvoted = false,
+    isOwnReport = false,
     hasResolvedVote = false,
     isStaffOrAdmin = false,
     onClose,
     onOpenMap,
     onPressAuthor,
     onAddPhoto,
+    onVoteStillThere,
     onVoteResolved,
     onStaffStatusChange,
   }) {
@@ -116,6 +124,15 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
                 </View>
 
                 <Text style={styles.detailTitle}>{incident.title}</Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: colors.textMuted,
+                    marginBottom: 8,
+                  }}
+                >
+                  Diunggah {formatDateWithClock(incident.createdAt)}
+                </Text>
                 <Text style={styles.detailBody}>{incident.description}</Text>
 
                 {photos.length > 0 && (
@@ -161,6 +178,9 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
                             numberOfLines={1}
                           >
                             Oleh {photo.uploaderName}
+                            {photo.uploadedAt
+                              ? ` · ${formatClockTime(photo.uploadedAt)}`
+                              : ''}
                           </Text>
                         </View>
                       </View>
@@ -221,6 +241,56 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
                     </Text>
 
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {onVoteStillThere && (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => onVoteStillThere(incident.id)}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 5,
+                            paddingHorizontal: 10,
+                            paddingVertical: 8,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor:
+                              hasUpvoted || isOwnReport
+                                ? colors.danger
+                                : colors.border,
+                            backgroundColor:
+                              hasUpvoted || isOwnReport
+                                ? colors.surface
+                                : colors.surfaceSubtle,
+                          }}
+                        >
+                          <Ionicons
+                            name={
+                              hasUpvoted || isOwnReport
+                                ? 'arrow-up-circle'
+                                : 'arrow-up-circle-outline'
+                            }
+                            size={15}
+                            color={
+                              hasUpvoted || isOwnReport
+                                ? colors.danger
+                                : colors.textMain
+                            }
+                          />
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: '600',
+                              color:
+                                hasUpvoted || isOwnReport
+                                  ? colors.danger
+                                  : colors.textMain,
+                            }}
+                          >
+                            Masih Ada ({incident.confirmationsCount}/{verifyTarget})
+                          </Text>
+                        </Pressable>
+                      )}
+
                       {onAddPhoto && (
                         <Pressable
                           accessibilityRole="button"

@@ -1,7 +1,11 @@
 import { BUCKET_REPORT_PHOTOS } from '../constants/storage.constants.ts';
 import type { IncidentCategory, IncidentPhotoType, IncidentStatus } from '../types/incident.types.ts';
 import { buildPublicUrl } from './photo.actions.ts';
-import { mapDbCategoryToUi, mapDbStatusToUi } from './incident.actions.ts';
+import {
+  mapDbCategoryToUi,
+  mapDbStatusToUi,
+  preparePhotoBinary,
+} from './incident.actions.ts';
 
 export interface ProfileRecord {
   id: string;
@@ -169,6 +173,64 @@ export async function fetchUserProfileBundle(userId: string): Promise<ProfileBun
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Mengunggah foto profil (avatar) pengguna ke folder miliknya di bucket `report-photos`
+ * sesuai aturan Storage RLS (`(storage.foldername(name))[1] = auth.uid()`) dan mengembalikan public URL.
+ */
+export async function uploadProfileAvatar(
+  userId: string,
+  localUri: string
+): Promise<{ ok: boolean; publicUrl?: string; errorMessage?: string }> {
+  const supabaseBaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() || '';
+  if (!userId) {
+    return { ok: false, errorMessage: 'Sesi pengguna tidak ditemukan.' };
+  }
+
+  try {
+    const binary = await preparePhotoBinary(localUri);
+    if (!binary) {
+      return {
+        ok: false,
+        errorMessage:
+          'File gambar tidak valid atau melebihi batas ukuran maksimal (10 MB).',
+      };
+    }
+
+    const ext =
+      binary.mimeType === 'image/png'
+        ? 'png'
+        : binary.mimeType === 'image/webp'
+        ? 'webp'
+        : 'jpg';
+    const storagePath = `${userId}/avatar-${Date.now()}.${ext}`;
+
+    const supabase = await getSupabaseClient();
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET_REPORT_PHOTOS)
+      .upload(storagePath, binary.buffer, {
+        contentType: binary.mimeType,
+        upsert: true,
+      });
+
+    if (uploadError) {
+      return { ok: false, errorMessage: uploadError.message };
+    }
+
+    const publicUrl = buildPublicUrl(
+      supabaseBaseUrl,
+      BUCKET_REPORT_PHOTOS,
+      storagePath
+    );
+    return { ok: true, publicUrl };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage:
+        err instanceof Error ? err.message : 'Gagal mengunggah foto profil.',
+    };
   }
 }
 

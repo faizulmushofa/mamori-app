@@ -14,6 +14,8 @@
         "simulator": true
       },
       "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://viesbmmopcklktudouuk.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpZXNibW1vcGNrbGt0dWRvdXVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4MTgzMzYsImV4cCI6MjExMzM5NDMzNn0.BFMkVdFWU3oJTJFvWDaTEFmSfUJVrM-0VvEd52F18tY",
         "EXPO_PUBLIC_GOOGLE_SIGN_IN_ENABLED": "false",
         "EXPO_PUBLIC_ENFORCE_CAMPUS_EMAIL": "true"
       }
@@ -24,6 +26,8 @@
         "buildType": "apk"
       },
       "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://viesbmmopcklktudouuk.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpZXNibW1vcGNrbGt0dWRvdXVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4MTgzMzYsImV4cCI6MjExMzM5NDMzNn0.BFMkVdFWU3oJTJFvWDaTEFmSfUJVrM-0VvEd52F18tY",
         "EXPO_PUBLIC_GOOGLE_SIGN_IN_ENABLED": "false",
         "EXPO_PUBLIC_ENFORCE_CAMPUS_EMAIL": "true"
       }
@@ -35,6 +39,8 @@
         "buildType": "app-bundle"
       },
       "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://viesbmmopcklktudouuk.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpZXNibW1vcGNrbGt0dWRvdXVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4MTgzMzYsImV4cCI6MjExMzM5NDMzNn0.BFMkVdFWU3oJTJFvWDaTEFmSfUJVrM-0VvEd52F18tY",
         "EXPO_PUBLIC_GOOGLE_SIGN_IN_ENABLED": "false",
         "EXPO_PUBLIC_ENFORCE_CAMPUS_EMAIL": "true"
       }

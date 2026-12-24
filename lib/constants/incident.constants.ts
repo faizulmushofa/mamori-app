@@ -161,3 +161,99 @@ export function resolveBadgePalette<T extends ThemedBadgeMeta>(
     bgColor: isDark ? meta.darkBgColor : meta.bgColor,
   };
 }
+
+const SHORT_MONTHS_ID = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+] as const;
+
+/**
+ * Format jam lokal 24-jam deterministik (`HH:mm`, misal `17:12`).
+ */
+export function formatClockTime(isoString: string): string {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Format tanggal + jam unggah laporan (`23 Des 2026 · 17:12`).
+ */
+export function formatDateWithClock(isoString: string): string {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.getDate();
+  const month = SHORT_MONTHS_ID[d.getMonth()];
+  const year = d.getFullYear();
+  return `${day} ${month} ${year} · ${formatClockTime(isoString)}`;
+}
+
+/**
+ * Format waktu unggah untuk kartu Feed: menampilkan jam (`HH:mm`) sekaligus keterangan relatif.
+ */
+export function formatFeedTimestamp(
+  isoString: string,
+  nowMs: number = Date.now()
+): { shortClock: string; fullLabel: string } {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) {
+    return { shortClock: '', fullLabel: '' };
+  }
+
+  const clock = formatClockTime(isoString);
+  const now = new Date(nowMs);
+  const isSameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+
+  const dayMonth = `${d.getDate()} ${SHORT_MONTHS_ID[d.getMonth()]}`;
+  const diffMs = Math.max(0, nowMs - d.getTime());
+  const minutes = Math.floor(diffMs / 60000);
+
+  let relativePart: string;
+  if (minutes < 1) {
+    relativePart = 'Baru saja';
+  } else if (minutes < 60) {
+    relativePart = `${minutes} mnt lalu`;
+  } else {
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      relativePart = `${hours} jam lalu`;
+    } else {
+      const days = Math.floor(hours / 24);
+      relativePart = days < 7 ? `${days} hari lalu` : '';
+    }
+  }
+
+  if (isSameDay) {
+    return {
+      shortClock: clock,
+      fullLabel: `Hari ini, ${clock} · ${relativePart}`,
+    };
+  }
+
+  const datePart =
+    d.getFullYear() === now.getFullYear()
+      ? dayMonth
+      : `${dayMonth} ${d.getFullYear()}`;
+
+  return {
+    shortClock: `${dayMonth}, ${clock}`,
+    fullLabel: relativePart
+      ? `${datePart}, ${clock} · ${relativePart}`
+      : `${datePart}, ${clock}`,
+  };
+}

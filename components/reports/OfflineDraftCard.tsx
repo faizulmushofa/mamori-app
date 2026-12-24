@@ -3,7 +3,10 @@ import { View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../../hooks/useTheme';
 import { createStyles } from '../../styles/my-reports.style';
-import { CATEGORY_METADATA } from '../../lib/constants/incident.constants';
+import {
+  CATEGORY_METADATA,
+  formatDateWithClock,
+} from '../../lib/constants/incident.constants';
 import type { IncidentCategory } from '../../lib/types/incident.types';
 import type { ReportDraft } from '../../lib/types/storage.types';
 
@@ -44,10 +47,7 @@ export const OfflineDraftCard = memo<OfflineDraftCardProps>(function OfflineDraf
           {catMeta.label} • Antrean Auto-Sync
         </Text>
         <Text style={styles.footerMeta}>
-          {new Date(item.createdAt).toLocaleTimeString('id-ID', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
+          {formatDateWithClock(item.createdAt)}
         </Text>
       </View>
 

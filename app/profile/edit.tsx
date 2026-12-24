@@ -8,7 +8,9 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
+  Image,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,15 +21,16 @@ import { useAuth } from '../../hooks/useAuth';
 import {
   fetchUserProfileBundle,
   updateMyProfile,
+  uploadProfileAvatar,
 } from '../../lib/actions/profile.actions';
 import { useKeyboardAwareScroll } from '../../hooks/useKeyboardAwareScroll';
 import { StickySubmitBar } from '../../components/auth/StickySubmitBar';
 
-type EditFieldKey = 'name' | 'nim' | 'faculty' | 'bio' | 'avatarUrl';
+type EditFieldKey = 'name' | 'nim' | 'faculty' | 'bio';
 
 /**
  * Halaman Edit Profil Pengguna (`app/profile/edit.tsx`)
- * Mengubah Nama, NIM, Fakultas, Bio, & Avatar di tabel `profiles` Supabase.
+ * Mengubah Foto Profil (Galeri/Kamera -> Supabase Storage), Nama, NIM, Fakultas, & Bio.
  */
 export default function EditProfileScreen() {
   const router = useRouter();
@@ -52,6 +55,7 @@ export default function EditProfileScreen() {
   const [faculty, setFaculty] = useState(profile?.faculty || '');
   const [bio, setBio] = useState(profile?.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl || '');
+  const [localAvatarUri, setLocalAvatarUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -70,6 +74,68 @@ export default function EditProfileScreen() {
     };
   }, [user?.id]);
 
+  const pickFromGallery = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(
+        'Izin Galeri Diperlukan',
+        'Aktifkan izin akses galeri di pengaturan perangkat untuk memilih foto profil.'
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.75,
+    });
+
+    if (!result.canceled && result.assets[0]?.uri) {
+      setLocalAvatarUri(result.assets[0].uri);
+    }
+  };
+
+  const pickFromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(
+        'Izin Kamera Diperlukan',
+        'Aktifkan izin kamera di pengaturan perangkat untuk memotret foto profil.'
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.75,
+    });
+
+    if (!result.canceled && result.assets[0]?.uri) {
+      setLocalAvatarUri(result.assets[0].uri);
+    }
+  };
+
+  const handleChoosePhoto = () => {
+    if (Platform.OS === 'web') {
+      void pickFromGallery();
+      return;
+    }
+
+    Alert.alert('Ubah Foto Profil', 'Pilih sumber foto profil Anda:', [
+      { text: 'Pilih dari Galeri', onPress: () => void pickFromGallery() },
+      { text: 'Ambil dari Kamera', onPress: () => void pickFromCamera() },
+      { text: 'Batal', style: 'cancel' },
+    ]);
+  };
+
+  const handleRemovePhoto = () => {
+    setLocalAvatarUri(null);
+    setAvatarUrl('');
+  };
+
   const handleSave = async () => {
     if (!user?.id) return;
     if (!name.trim()) {
@@ -79,12 +145,26 @@ export default function EditProfileScreen() {
 
     setSaving(true);
     try {
+      let finalAvatarUrl = avatarUrl.trim();
+
+      if (localAvatarUri) {
+        const uploadRes = await uploadProfileAvatar(user.id, localAvatarUri);
+        if (!uploadRes.ok || !uploadRes.publicUrl) {
+          Alert.alert(
+            'Gagal Mengunggah Foto Profil',
+            uploadRes.errorMessage || 'Periksa kembali koneksi internet Anda.'
+          );
+          return;
+        }
+        finalAvatarUrl = uploadRes.publicUrl;
+      }
+
       const res = await updateMyProfile(user.id, {
         name,
         nim,
         faculty,
         bio,
-        avatarUrl,
+        avatarUrl: finalAvatarUrl,
       });
 
       if (!res.ok) {
@@ -101,6 +181,15 @@ export default function EditProfileScreen() {
       setSaving(false);
     }
   };
+
+  const previewUri = localAvatarUri || avatarUrl || null;
+  const initials = (name || profile?.name || 'Sivitas UMM')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
 
   return (
     <View
@@ -157,6 +246,110 @@ export default function EditProfileScreen() {
           },
         ]}
       >
+        <View style={{ alignItems: 'center', paddingVertical: 8, gap: 10 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Pilih foto profil"
+            onPress={handleChoosePhoto}
+            style={({ pressed }) => [
+              { position: 'relative' },
+              pressed && styles.pressed,
+            ]}
+          >
+            <View
+              style={[
+                styles.avatarLarge,
+                {
+                  width: 88,
+                  height: 88,
+                  borderRadius: 44,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              {previewUri ? (
+                <Image
+                  key={previewUri}
+                  source={{ uri: previewUri }}
+                  style={styles.avatarImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text style={[styles.avatarLargeText, { fontSize: 24 }]}>
+                  {initials}
+                </Text>
+              )}
+            </View>
+            <View
+              style={{
+                position: 'absolute',
+                right: 0,
+                bottom: 0,
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                backgroundColor: colors.textMain,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 2,
+                borderColor: colors.background,
+              }}
+            >
+              <Ionicons name="camera" size={14} color={colors.textInverse} />
+            </View>
+          </Pressable>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleChoosePhoto}
+              style={({ pressed }) => [
+                {
+                  paddingHorizontal: 14,
+                  paddingVertical: 7,
+                  borderRadius: 999,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: '600',
+                  color: colors.textMain,
+                }}
+              >
+                Ubah Foto Profil
+              </Text>
+            </Pressable>
+
+            {previewUri && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleRemovePhoto}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 8, paddingVertical: 7 },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: '600',
+                    color: colors.danger,
+                  }}
+                >
+                  Hapus Foto
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+
         <View onLayout={registerField('name')} style={{ gap: 6 }}>
           <Text style={styles.sectionTitle}>Nama Tampilan</Text>
           <TextInput
@@ -205,20 +398,6 @@ export default function EditProfileScreen() {
             multiline
             maxLength={160}
             onFocus={registerFocus('bio')}
-          />
-        </View>
-
-        <View onLayout={registerField('avatarUrl')} style={{ gap: 6 }}>
-          <Text style={styles.sectionTitle}>URL Foto Profil (Opsional)</Text>
-          <TextInput
-            style={styles.flatInput}
-            placeholder="https://..."
-            placeholderTextColor={colors.textLight}
-            value={avatarUrl}
-            onChangeText={setAvatarUrl}
-            autoCapitalize="none"
-            keyboardType="url"
-            onFocus={registerFocus('avatarUrl')}
           />
         </View>
 

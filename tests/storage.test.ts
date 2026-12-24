@@ -16,6 +16,10 @@ import {
   shouldPersistProgress,
 } from '../lib/actions/upload.actions.ts';
 import { MAX_PHOTO_BYTES } from '../lib/constants/storage.constants.ts';
+import {
+  decodeBase64ToArrayBuffer,
+  isLikelyImageBuffer,
+} from '../lib/actions/incident.actions.ts';
 
 const USER_ID = '2f1c9a1e-1111-4222-8333-444455556666';
 const PHOTO_ID = '9b8c7d6e-aaaa-4bbb-8ccc-ddddeeeeffff';
@@ -170,5 +174,23 @@ describe('keputusan gagal & resume', () => {
   test('resume butuh uploadUrl tersimpan', () => {
     assert.equal(decideResume('https://tus/x'), 'resume');
     assert.equal(decideResume(null), 'restart');
+  });
+});
+
+describe('validasi magic bytes foto (cegah 14-byte "File not found")', () => {
+  test('menerima PNG & JPEG asli dan menolak teks "File not found"', () => {
+    const pngBuf = decodeBase64ToArrayBuffer(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+    );
+    assert.equal(isLikelyImageBuffer(pngBuf), true);
+
+    const jpegBytes = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    ]);
+    assert.equal(isLikelyImageBuffer(jpegBytes.buffer), true);
+
+    const notFoundText = new TextEncoder().encode('File not found');
+    assert.equal(notFoundText.byteLength, 14);
+    assert.equal(isLikelyImageBuffer(notFoundText.buffer), false);
   });
 });

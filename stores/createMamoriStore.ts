@@ -76,6 +76,10 @@ export interface MamoriStoreDeps {
     resolveVotesCount?: number;
     status?: IncidentStatus;
   } | null>;
+  fetchUserVotes?: (userId: string) => Promise<{
+    upvotedIds: Record<string, boolean>;
+    resolvedVotedIds: Record<string, boolean>;
+  }>;
   saveCachedIncidents: (items: IncidentItem[]) => Promise<void>;
   loadCachedUpvotes: () => Promise<Record<string, boolean>>;
   saveCachedUpvotes: (map: Record<string, boolean>) => Promise<void>;
@@ -106,7 +110,12 @@ export interface MamoriState {
   refreshIncidents: () => Promise<void>;
   setActiveCampus: (campus: CampusZone) => void;
   setThemePreference: (pref: 'system' | 'light' | 'dark') => Promise<void>;
-  toggleUpvote: (incidentId: string, voteType?: IncidentVoteType) => Promise<void>;
+  syncUserVotes: (userId: string | null) => Promise<void>;
+  toggleUpvote: (
+    incidentId: string,
+    voteType?: IncidentVoteType,
+    currentUserId?: string
+  ) => Promise<void>;
   addPhotoToIncident: (input: {
     incidentId: string;
     photoUri: string;
@@ -144,6 +153,47 @@ function mapDraftCategoryToUi(
 ): IncidentCategory {
   if (cat === 'risiko-bencana') return 'bencana';
   return cat as IncidentCategory;
+}
+
+/**
+ * Mencegah duplikasi ID di daftar insiden saat terjadi balapan (race condition)
+ * antara optimistic/remote publish dan sinyal INSERT dari Supabase Realtime WebSocket,
+ * sekaligus menjaga URL foto yang baru diunggah agar tidak tertimpa row sementara
+ * yang status fotonya masih 'pending'.
+ */
+export function mergeUniqueIncidents(
+  incoming: IncidentItem[],
+  existing: IncidentItem[] = []
+): IncidentItem[] {
+  const existingById = new Map<string, IncidentItem>();
+  for (const prev of existing) {
+    if (prev?.id) existingById.set(prev.id, prev);
+  }
+
+  const seen = new Set<string>();
+  const result: IncidentItem[] = [];
+
+  for (const item of incoming) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+
+    const prev = existingById.get(item.id);
+    if (
+      !item.photoUrl &&
+      prev?.photoUrl &&
+      (prev.photoUrl.startsWith('https://') || prev.photoUrl.startsWith('http://'))
+    ) {
+      result.push({
+        ...item,
+        photoUrl: prev.photoUrl,
+        photos: item.photos?.length ? item.photos : prev.photos,
+      });
+    } else {
+      result.push(item);
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -205,7 +255,7 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       try {
         const res = await deps.fetchIncidents();
         set({
-          incidents: res.items,
+          incidents: mergeUniqueIncidents(res.items, get().incidents),
           upvotedIds: upvotes,
           drafts: draftsList,
           themePreference: savedTheme,
@@ -235,7 +285,7 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       try {
         const res = await deps.fetchIncidents();
         set({
-          incidents: res.items,
+          incidents: mergeUniqueIncidents(res.items, get().incidents),
           isOnline: res.isReachable,
           dataSource: res.source,
           isRefreshing: false,
@@ -260,8 +310,47 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       }
     },
 
-    toggleUpvote: async (incidentId, voteType = 'still_there') => {
+    syncUserVotes: async (userId) => {
+      if (!userId) {
+        set({ upvotedIds: {}, resolvedVotedIds: {} });
+        await deps.saveCachedUpvotes({});
+        return;
+      }
+
+      // Bersihkan sisa state akun sebelumnya terlebih dahulu
+      set({ upvotedIds: {}, resolvedVotedIds: {} });
+
+      if (!deps.fetchUserVotes || get().simulateOffline || !get().isOnline) {
+        return;
+      }
+
+      try {
+        const votes = await deps.fetchUserVotes(userId);
+        set({
+          upvotedIds: votes.upvotedIds,
+          resolvedVotedIds: votes.resolvedVotedIds,
+        });
+        await deps.saveCachedUpvotes(votes.upvotedIds);
+      } catch {
+        // Biarkan kosong bila pembacaan jaringan tertunda
+      }
+    },
+
+    toggleUpvote: async (incidentId, voteType = 'still_there', currentUserId) => {
       const prevState = get();
+      const targetIncident = prevState.incidents.find(
+        (item) => item.id === incidentId
+      );
+
+      // Pelapor asli sudah otomatis dihitung sebagai 1 dukungan awal ('still_there').
+      if (
+        voteType === 'still_there' &&
+        currentUserId &&
+        targetIncident?.reporterId &&
+        targetIncident.reporterId === currentUserId
+      ) {
+        return;
+      }
 
       if (voteType === 'resolved') {
         const currentlyResolved = Boolean(prevState.resolvedVotedIds[incidentId]);
@@ -294,6 +383,19 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
         if (prevState.isOnline && !prevState.simulateOffline) {
           const remote = await deps.toggleUpvoteRemote(incidentId, 'resolved');
           if (remote) {
+            const reconciledResolved: Record<string, boolean> = {
+              ...get().resolvedVotedIds,
+            };
+            const serverResolved =
+              remote.resolvedVoted !== undefined
+                ? Boolean(remote.resolvedVoted)
+                : nextResolved;
+            if (serverResolved) {
+              reconciledResolved[incidentId] = true;
+            } else {
+              delete reconciledResolved[incidentId];
+            }
+
             const reconciled = get().incidents.map((item) =>
               item.id === incidentId
                 ? {
@@ -305,8 +407,18 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
                   }
                 : item
             );
-            set({ incidents: reconciled });
+            set({
+              resolvedVotedIds: reconciledResolved,
+              incidents: reconciled,
+            });
             await deps.saveCachedIncidents(reconciled);
+          } else {
+            // Rollback bila RPC gagal agar UI tidak timpang dengan DB
+            set({
+              resolvedVotedIds: prevState.resolvedVotedIds,
+              incidents: prevState.incidents,
+            });
+            await deps.saveCachedIncidents(prevState.incidents);
           }
         }
         return;
@@ -342,10 +454,19 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       await deps.saveCachedUpvotes(nextUpvoteMap);
       await deps.saveCachedIncidents(optimisticIncidents);
 
-      // 2. Sinkronisasi ke Supabase jika sedang online
+      // 2. Sinkronisasi ke Supabase jika sedang online (rekonsiliasi penuh status & upvotedIds)
       if (prevState.isOnline && !prevState.simulateOffline) {
         const remote = await deps.toggleUpvoteRemote(incidentId, 'still_there');
         if (remote) {
+          const reconciledUpvotes: Record<string, boolean> = {
+            ...get().upvotedIds,
+          };
+          if (remote.upvoted) {
+            reconciledUpvotes[incidentId] = true;
+          } else {
+            delete reconciledUpvotes[incidentId];
+          }
+
           const reconciled = get().incidents.map((item) =>
             item.id === incidentId
               ? {
@@ -357,8 +478,20 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
                 }
               : item
           );
-          set({ incidents: reconciled });
+          set({
+            upvotedIds: reconciledUpvotes,
+            incidents: reconciled,
+          });
+          await deps.saveCachedUpvotes(reconciledUpvotes);
           await deps.saveCachedIncidents(reconciled);
+        } else {
+          // Rollback bila RPC gagal agar UI tidak terkunci di state optimistik palsu
+          set({
+            upvotedIds: prevState.upvotedIds,
+            incidents: prevState.incidents,
+          });
+          await deps.saveCachedUpvotes(prevState.upvotedIds);
+          await deps.saveCachedIncidents(prevState.incidents);
         }
       }
     },
@@ -386,6 +519,7 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       const state = get();
       let remoteId: string | null = null;
       let remotePhotoUrl: string | null = null;
+      let remotePhotoUrls: string[] = [];
       let syncedRemotely = false;
 
       if (state.isOnline && !state.simulateOffline) {
@@ -401,10 +535,22 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
         });
         remoteId = res.incidentId;
         remotePhotoUrl = res.photoUrl ?? null;
+        remotePhotoUrls = res.photoUrls ?? (remotePhotoUrl ? [remotePhotoUrl] : []);
         syncedRemotely = res.syncedRemotely;
       }
 
       const nowIso = new Date().toISOString();
+      const resolvedPhotoUrl =
+        remotePhotoUrl ?? (syncedRemotely ? undefined : input.photoUrl);
+      const resolvedGalleryUrls =
+        remotePhotoUrls.length > 0
+          ? remotePhotoUrls
+          : !syncedRemotely && input.photoUrls?.length
+          ? input.photoUrls
+          : resolvedPhotoUrl
+          ? [resolvedPhotoUrl]
+          : [];
+
       const newIncident: IncidentItem = {
         id: remoteId ?? `local-${Date.now()}`,
         campusId: input.campusId ?? state.activeCampus.id,
@@ -415,7 +561,18 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
         status: 'dilaporkan',
         coordinates: input.coordinates,
         locationLabel: input.locationLabel ?? state.activeCampus.shortName,
-        photoUrl: remotePhotoUrl ?? (syncedRemotely ? undefined : input.photoUrl),
+        photoUrl: resolvedPhotoUrl,
+        photos:
+          resolvedGalleryUrls.length > 0
+            ? resolvedGalleryUrls.map((url, idx) => ({
+                id: `uploaded-${idx}-${Date.now()}`,
+                url,
+                photoType: 'evidence' as const,
+                uploadedBy: input.reporterId ?? '',
+                uploaderName: input.reporterName ?? 'Sivitas UMM',
+                uploadedAt: nowIso,
+              }))
+            : undefined,
         reporterId: input.reporterId,
         reporterName: input.reporterName ?? 'Sivitas UMM',
         createdAt: nowIso,
@@ -427,7 +584,11 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
         commentsCount: 0,
       };
 
-      const updatedList = [newIncident, ...get().incidents];
+      const currentIncidents = get().incidents;
+      const updatedList = mergeUniqueIncidents(
+        [newIncident, ...currentIncidents.filter((item) => item.id !== newIncident.id)],
+        currentIncidents
+      );
       set({ incidents: updatedList });
       await deps.saveCachedIncidents(updatedList);
 
