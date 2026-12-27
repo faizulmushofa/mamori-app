@@ -96,6 +96,8 @@ export default function FeedScreen() {
   const isRefreshing = useMamoriStore((s) => s.isRefreshing);
   const refreshIncidents = useMamoriStore((s) => s.refreshIncidents);
   const toggleUpvote = useMamoriStore((s) => s.toggleUpvote);
+  const deleteIncident = useMamoriStore((s) => s.deleteIncident);
+  const adjustCommentsCount = useMamoriStore((s) => s.adjustCommentsCount);
 
   const userCoords = useMemo(
     () => (coords ? { latitude: coords.latitude, longitude: coords.longitude } : null),
@@ -182,6 +184,39 @@ export default function FeedScreen() {
     },
     [handleUpvote]
   );
+
+  const handleDeleteIncident = useCallback(
+    (incidentId: string) => {
+      Alert.alert(
+        'Hapus Postingan?',
+        'Laporan beserta foto dan komentarnya akan dihapus permanen.',
+        [
+          { text: 'Batal', style: 'cancel' },
+          {
+            text: 'Hapus',
+            style: 'destructive',
+            onPress: async () => {
+              const res = await deleteIncident(incidentId);
+              if (!res.ok) {
+                Alert.alert(
+                  'Gagal Menghapus',
+                  res.errorMessage || 'Periksa koneksi Anda lalu coba lagi.'
+                );
+                return;
+              }
+              setDetailIncident(null);
+            },
+          },
+        ]
+      );
+    },
+    [deleteIncident]
+  );
+
+  const handleRequireAuthFromDetail = useCallback(() => {
+    setDetailIncident(null);
+    setAuthSheetVisible(true);
+  }, []);
 
   const handlePressAuthor = useCallback(
     (userId: string) => {
@@ -625,6 +660,7 @@ export default function FeedScreen() {
       <IncidentDetailSheet
         incident={activeDetailIncident}
         distanceMeters={detailDistanceMeters}
+        currentUserId={currentUserId}
         hasUpvoted={
           activeDetailIncident
             ? Boolean(upvotedIds[activeDetailIncident.id])
@@ -643,6 +679,7 @@ export default function FeedScreen() {
         isStaffOrAdmin={
           profile?.role === 'staff' || profile?.role === 'admin'
         }
+        isAdmin={profile?.role === 'admin'}
         onClose={handleCloseDetailSheet}
         onOpenMap={handleOpenMap}
         onPressAuthor={handlePressAuthor}
@@ -650,6 +687,9 @@ export default function FeedScreen() {
         onVoteStillThere={(incId) => handleUpvote(incId, 'still_there')}
         onVoteResolved={handleVoteResolved}
         onStaffStatusChange={handleStaffStatusChange}
+        onDeleteIncident={handleDeleteIncident}
+        onRequireAuth={handleRequireAuthFromDetail}
+        onCommentsCountDelta={adjustCommentsCount}
       />
 
       {/* Switcher Untuk Anda / Terdekat - vertikal menempel di sisi kanan, tengah layar */}

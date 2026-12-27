@@ -219,7 +219,7 @@ export function mapFeedViewRowToIncident(
       row.duplicate_radius_meters != null ? Number(row.duplicate_radius_meters) : 10,
     maxPhotosPerIncident:
       row.max_photos_per_incident != null ? Number(row.max_photos_per_incident) : 5,
-    commentsCount: Math.max(0, Number(row.comments_count ?? Math.max(0, photos.length - 1))),
+    commentsCount: Math.max(0, Number(row.comments_count ?? 0)),
     verifiedBy:
       row.verification_source === 'resmi'
         ? 'resmi'
@@ -859,6 +859,200 @@ export async function updateIncidentStatusRemote(
   }
 }
 
+export interface IncidentCommentItem {
+  id: string;
+  incidentId: string;
+  userId: string;
+  userName: string;
+  body: string;
+  createdAt: string;
+}
+
+/**
+ * Menghapus postingan laporan milik sendiri (atau oleh admin) beserta file foto di Storage.
+ */
+export async function deleteIncidentRemote(
+  incidentId: string
+): Promise<{ ok: boolean; errorMessage?: string }> {
+  if (!incidentId || incidentId.startsWith('local-')) {
+    return { ok: true };
+  }
+
+  try {
+    const supabase = await getSupabaseClient();
+
+    // Ambil daftar path foto dulu sebelum baris ikut terhapus lewat ON DELETE CASCADE
+    const { data: photoRows } = await supabase
+      .from('incident_photos')
+      .select('storage_path')
+      .eq('incident_id', incidentId);
+
+    const { error } = await supabase
+      .from('incidents')
+      .delete()
+      .eq('id', incidentId);
+
+    if (error) {
+      return { ok: false, errorMessage: error.message };
+    }
+
+    const paths = Array.isArray(photoRows)
+      ? photoRows
+          .map((r) => (r as { storage_path?: string }).storage_path)
+          .filter((p): p is string => Boolean(p))
+      : [];
+
+    if (paths.length > 0) {
+      await supabase.storage
+        .from(BUCKET_REPORT_PHOTOS)
+        .remove(paths)
+        .catch(() => {});
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage:
+        err instanceof Error ? err.message : 'Gagal menghapus postingan.',
+    };
+  }
+}
+
+/**
+ * Membaca daftar komentar suatu laporan dari `incident_comments`.
+ */
+export async function fetchIncidentComments(
+  incidentId: string
+): Promise<IncidentCommentItem[]> {
+  if (!incidentId || incidentId.startsWith('local-')) return [];
+
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase
+      .from('incident_comments')
+      .select('id, incident_id, user_id, body, created_at, profiles(name)')
+      .eq('incident_id', incidentId)
+      .order('created_at', { ascending: true });
+
+    if (error || !Array.isArray(data)) return [];
+
+    return data.map((row) => {
+      const r = row as {
+        id: string;
+        incident_id: string;
+        user_id: string;
+        body: string;
+        created_at: string;
+        profiles?: { name?: string | null } | { name?: string | null }[] | null;
+      };
+      const profileName = Array.isArray(r.profiles)
+        ? r.profiles[0]?.name
+        : r.profiles?.name;
+      return {
+        id: r.id,
+        incidentId: r.incident_id,
+        userId: r.user_id,
+        userName: profileName?.trim() || 'Sivitas UMM',
+        body: r.body,
+        createdAt: r.created_at,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Menambahkan komentar baru ke suatu laporan.
+ */
+export async function addIncidentCommentRemote(input: {
+  incidentId: string;
+  userId: string;
+  body: string;
+}): Promise<{ ok: boolean; comment?: IncidentCommentItem; errorMessage?: string }> {
+  const cleanBody = input.body.trim().slice(0, 500);
+  if (!cleanBody) {
+    return { ok: false, errorMessage: 'Komentar tidak boleh kosong.' };
+  }
+
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase
+      .from('incident_comments')
+      .insert({
+        incident_id: input.incidentId,
+        user_id: input.userId,
+        body: cleanBody,
+      })
+      .select('id, incident_id, user_id, body, created_at, profiles(name)')
+      .single();
+
+    if (error || !data) {
+      return {
+        ok: false,
+        errorMessage: error?.message || 'Gagal mengirim komentar.',
+      };
+    }
+
+    const r = data as {
+      id: string;
+      incident_id: string;
+      user_id: string;
+      body: string;
+      created_at: string;
+      profiles?: { name?: string | null } | { name?: string | null }[] | null;
+    };
+    const profileName = Array.isArray(r.profiles)
+      ? r.profiles[0]?.name
+      : r.profiles?.name;
+
+    return {
+      ok: true,
+      comment: {
+        id: r.id,
+        incidentId: r.incident_id,
+        userId: r.user_id,
+        userName: profileName?.trim() || 'Sivitas UMM',
+        body: r.body,
+        createdAt: r.created_at,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage:
+        err instanceof Error ? err.message : 'Gagal mengirim komentar.',
+    };
+  }
+}
+
+/**
+ * Menghapus komentar milik sendiri (atau oleh admin).
+ */
+export async function deleteIncidentCommentRemote(
+  commentId: string
+): Promise<{ ok: boolean; errorMessage?: string }> {
+  try {
+    const supabase = await getSupabaseClient();
+    const { error } = await supabase
+      .from('incident_comments')
+      .delete()
+      .eq('id', commentId);
+
+    if (error) {
+      return { ok: false, errorMessage: error.message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage:
+        err instanceof Error ? err.message : 'Gagal menghapus komentar.',
+    };
+  }
+}
+
 /**
  * Langganan perubahan real-time Supabase WebSocket dengan fungsi cleanup anti-memory-leak.
  */
@@ -889,6 +1083,11 @@ export function subscribeToRealtimeIncidents(onRealtimeChange: () => void): () =
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'status_events' },
+          () => onRealtimeChange()
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'incident_comments' },
           () => onRealtimeChange()
         )
         .subscribe();

@@ -47,6 +47,7 @@ export default function MyReportsScreen() {
   const syncBanner = useMamoriStore((s) => s.syncBanner);
   const reloadDrafts = useMamoriStore((s) => s.reloadDrafts);
   const removeOfflineDraft = useMamoriStore((s) => s.removeOfflineDraft);
+  const deleteIncident = useMamoriStore((s) => s.deleteIncident);
   const syncPendingDrafts = useMamoriStore((s) => s.syncPendingDrafts);
 
   useEffect(() => {
@@ -82,6 +83,32 @@ export default function MyReportsScreen() {
       );
     },
     [removeOfflineDraft]
+  );
+
+  const handleDeleteIncident = useCallback(
+    (incidentId: string) => {
+      Alert.alert(
+        'Hapus Postingan?',
+        'Laporan ini beserta foto dan komentarnya akan dihapus permanen.',
+        [
+          { text: 'Batal', style: 'cancel' },
+          {
+            text: 'Hapus',
+            style: 'destructive',
+            onPress: async () => {
+              const res = await deleteIncident(incidentId);
+              if (!res.ok) {
+                Alert.alert(
+                  'Gagal Menghapus Postingan',
+                  res.errorMessage || 'Periksa kembali koneksi internet Anda.'
+                );
+              }
+            },
+          },
+        ]
+      );
+    },
+    [deleteIncident]
   );
 
   const reporterName = profile?.name;
@@ -136,9 +163,10 @@ export default function MyReportsScreen() {
         item={item}
         maxWidth={feedMaxWidth}
         onPress={handleOpenPost}
+        onDelete={handleDeleteIncident}
       />
     ),
-    [feedMaxWidth, handleOpenPost]
+    [feedMaxWidth, handleOpenPost, handleDeleteIncident]
   );
 
   const renderDraftItem = useCallback(

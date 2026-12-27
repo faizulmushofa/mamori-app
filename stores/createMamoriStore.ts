@@ -80,6 +80,9 @@ export interface MamoriStoreDeps {
     upvotedIds: Record<string, boolean>;
     resolvedVotedIds: Record<string, boolean>;
   }>;
+  deleteIncidentRemote?: (
+    incidentId: string
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
   saveCachedIncidents: (items: IncidentItem[]) => Promise<void>;
   loadCachedUpvotes: () => Promise<Record<string, boolean>>;
   saveCachedUpvotes: (map: Record<string, boolean>) => Promise<void>;
@@ -127,6 +130,10 @@ export interface MamoriState {
     syncedRemotely: boolean;
   }>;
   mergeDuplicateConfirmation: (incidentId: string) => Promise<void>;
+  deleteIncident: (
+    incidentId: string
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
+  adjustCommentsCount: (incidentId: string, delta: number) => void;
   reloadDrafts: () => Promise<ReportDraft[]>;
   removeOfflineDraft: (draftId: string) => Promise<void>;
   setConnectivity: (
@@ -603,6 +610,52 @@ export function createMamoriStore(deps: MamoriStoreDeps) {
       );
       set({ incidents: updated });
       await deps.saveCachedIncidents(updated);
+    },
+
+    deleteIncident: async (incidentId) => {
+      const prevIncidents = get().incidents;
+      if (deps.deleteIncidentRemote && !incidentId.startsWith('local-')) {
+        if (!get().isOnline || get().simulateOffline) {
+          return {
+            ok: false,
+            errorMessage: 'Menghapus postingan memerlukan koneksi internet.',
+          };
+        }
+        const remote = await deps.deleteIncidentRemote(incidentId);
+        if (!remote.ok) {
+          return remote;
+        }
+      }
+
+      const nextIncidents = prevIncidents.filter(
+        (item) => item.id !== incidentId
+      );
+      const nextUpvotes = { ...get().upvotedIds };
+      delete nextUpvotes[incidentId];
+      const nextResolved = { ...get().resolvedVotedIds };
+      delete nextResolved[incidentId];
+
+      set({
+        incidents: nextIncidents,
+        upvotedIds: nextUpvotes,
+        resolvedVotedIds: nextResolved,
+      });
+      await deps.saveCachedIncidents(nextIncidents);
+      await deps.saveCachedUpvotes(nextUpvotes);
+      return { ok: true };
+    },
+
+    adjustCommentsCount: (incidentId, delta) => {
+      set({
+        incidents: get().incidents.map((item) =>
+          item.id === incidentId
+            ? {
+                ...item,
+                commentsCount: Math.max(0, (item.commentsCount ?? 0) + delta),
+              }
+            : item
+        ),
+      });
     },
 
     reloadDrafts: async () => {

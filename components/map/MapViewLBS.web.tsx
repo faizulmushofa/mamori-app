@@ -34,7 +34,7 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { mapControlsRaisedBottom } = useResponsiveLayout();
-  const [mapLayer, setMapLayer] = useState<'light' | 'osm'>('light');
+  const [mapLayer, setMapLayer] = useState<'osm' | 'satellite'>('osm');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -59,11 +59,14 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
     const zoom = selectedIncident ? 18 : 16;
 
     const tileUrl =
-      mapLayer === 'light'
-        ? isDark
-          ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-          : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+      mapLayer === 'osm'
+        ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+    const tileFilterCss =
+      isDark && mapLayer === 'osm'
+        ? '.leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%); }'
+        : '';
 
     const payload = JSON.stringify({
       center,
@@ -106,6 +109,7 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: ${bgHex}; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    ${tileFilterCss}
     .leaflet-control-attribution { font-size: 9px !important; opacity: 0.6; }
     .mamori-pin {
       width: 34px; height: 34px; border-radius: 11px;
@@ -316,20 +320,20 @@ export const MapViewLBS: React.FC<MapViewLBSProps> = ({
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Ubah lapisan peta"
+          accessibilityLabel="Ubah lapisan peta satelit"
           style={({ pressed }) => [
             styles.circleControlBtn,
-            mapLayer === 'osm' && styles.circleControlBtnActive,
+            mapLayer === 'satellite' && styles.circleControlBtnActive,
             pressed && styles.btnPressed,
           ]}
           onPress={() =>
-            setMapLayer((prev) => (prev === 'light' ? 'osm' : 'light'))
+            setMapLayer((prev) => (prev === 'osm' ? 'satellite' : 'osm'))
           }
         >
           <Ionicons
             name="layers-outline"
             size={20}
-            color={mapLayer === 'osm' ? colors.textInverse : colors.textMain}
+            color={mapLayer === 'satellite' ? colors.textInverse : colors.textMain}
           />
         </Pressable>
       </View>
