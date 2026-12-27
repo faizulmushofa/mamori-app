@@ -23,6 +23,7 @@ import { createStyles } from '../../styles/incident-card.style';
 import {
   CATEGORY_METADATA,
   STATUS_METADATA,
+  formatFeedTimestamp,
   resolveBadgePalette,
 } from '../../lib/constants/incident.constants';
 import type { IncidentItem, IncidentVoteType } from '../../lib/types/incident.types';
@@ -33,6 +34,7 @@ interface IncidentFeedCardProps {
   incident: IncidentItem;
   distanceMeters: number | null;
   hasUpvoted?: boolean;
+  isOwnReport?: boolean;
   hasResolvedVote?: boolean;
   isHighlighted?: boolean;
   onUpvote: (incidentId: string, voteType?: IncidentVoteType) => void;
@@ -42,20 +44,6 @@ interface IncidentFeedCardProps {
   onAddPhoto?: (incident: IncidentItem, mode: 'evidence' | 'resolution') => void;
 }
 
-function formatRelativeTime(isoString: string): string {
-  const diffMs = Date.now() - new Date(isoString).getTime();
-  const minutes = Math.max(1, Math.floor(diffMs / 60000));
-  if (minutes < 60) return `${minutes} mnt lalu`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} jam lalu`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days} hari lalu`;
-  return new Date(isoString).toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'short',
-  });
-}
-
 /**
  * Postingan Feed Native Minimalis (Full-Bleed ala Instagram / Threads)
  */
@@ -63,6 +51,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
   incident,
   distanceMeters,
   hasUpvoted = false,
+  isOwnReport = false,
   isHighlighted = false,
   onUpvote,
   onOpenMap,
@@ -81,7 +70,10 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
   } = useResponsiveLayout();
   const upvoteScale = useSharedValue(1);
   const [avatarFailed, setAvatarFailed] = useState(false);
-  const [photoFailed, setPhotoFailed] = useState(false);
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const photoFailed = Boolean(
+    incident.photoUrl && failedPhotoUrl === incident.photoUrl
+  );
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
@@ -94,13 +86,17 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
     transform: [{ scale: upvoteScale.value }],
   }));
 
+  const isSupportActive = hasUpvoted || isOwnReport;
+
   const handleUpvotePress = () => {
-    upvoteScale.set(
-      withSequence(
-        withSpring(1.18, { damping: 10, stiffness: 340 }),
-        withSpring(1, { damping: 14, stiffness: 260 })
-      )
-    );
+    if (!isOwnReport) {
+      upvoteScale.set(
+        withSequence(
+          withSpring(1.18, { damping: 10, stiffness: 340 }),
+          withSpring(1, { damping: 14, stiffness: 260 })
+        )
+      );
+    }
     onUpvote(incident.id);
   };
 
@@ -115,7 +111,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
     .join('')
     .toUpperCase();
 
-  const relativeTime = formatRelativeTime(incident.createdAt);
+  const feedTime = formatFeedTimestamp(incident.createdAt);
   const placeName = incident.locationLabel || 'Area Kampus';
   const subtitleLocation =
     distanceMeters != null
@@ -166,8 +162,12 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
         <Animated.View style={upvoteAnimatedStyle}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Konfirmasi masalah masih ada di lokasi"
-            accessibilityState={{ selected: hasUpvoted }}
+            accessibilityLabel={
+              isOwnReport
+                ? 'Dukungan awal pelapor sudah tercatat'
+                : 'Konfirmasi masalah masih ada di lokasi'
+            }
+            accessibilityState={{ selected: isSupportActive }}
             hitSlop={8}
             style={({ pressed }) => [
               styles.iconActionBtn,
@@ -176,14 +176,16 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
             onPress={handleUpvotePress}
           >
             <Ionicons
-              name={hasUpvoted ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
+              name={
+                isSupportActive ? 'arrow-up-circle' : 'arrow-up-circle-outline'
+              }
               size={23}
-              color={hasUpvoted ? colors.danger : colors.textMain}
+              color={isSupportActive ? colors.danger : colors.textMain}
             />
             <Text
               style={[
                 styles.iconActionLabel,
-                hasUpvoted && styles.iconActionLabelActive,
+                isSupportActive && styles.iconActionLabelActive,
               ]}
             >
               {incident.confirmationsCount}
@@ -265,7 +267,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
               source={{ uri: incident.photoUrl }}
               style={styles.mediaImage}
               resizeMode="cover"
-              onError={() => setPhotoFailed(true)}
+              onError={() => setFailedPhotoUrl(incident.photoUrl ?? null)}
             />
           ) : (
             <View style={styles.mediaFallback}>
@@ -311,7 +313,8 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
                     )}
                   </View>
                   <Text style={styles.locationSubtext} numberOfLines={1}>
-                    {subtitleLocation} · {relativeTime}
+                    {subtitleLocation}
+                    {feedTime.fullLabel ? ` · ${feedTime.fullLabel}` : ''}
                   </Text>
                 </View>
               </Pressable>
@@ -398,6 +401,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
 
             <Text style={styles.locationSubtext} numberOfLines={1}>
               {subtitleLocation}
+              {feedTime.shortClock ? ` · ${feedTime.shortClock}` : ''}
             </Text>
           </View>
         </Pressable>
@@ -477,7 +481,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
               source={{ uri: incident.photoUrl }}
               style={styles.mediaImage}
               resizeMode="cover"
-              onError={() => setPhotoFailed(true)}
+              onError={() => setFailedPhotoUrl(incident.photoUrl ?? null)}
             />
           ) : (
             <View style={styles.mediaFallback}>
@@ -525,7 +529,7 @@ export const IncidentFeedCard = memo<IncidentFeedCardProps>(function IncidentFee
           <Text style={styles.moreToggleText}>selengkapnya</Text>
         )}
 
-        <Text style={styles.timeStampBottom}>{relativeTime}</Text>
+        <Text style={styles.timeStampBottom}>{feedTime.fullLabel}</Text>
       </Pressable>
     </View>
   );

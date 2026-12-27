@@ -1,5 +1,6 @@
 import React from 'react';
-import { Stack } from 'expo-router';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -18,9 +19,30 @@ function MamoriRealtimeBootstrap() {
   return null;
 }
 
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={errorStyles.container}>
+      <Text style={errorStyles.title}>Terjadi kesalahan saat membuka MAMORI</Text>
+      <ScrollView style={errorStyles.box}>
+        <Text style={errorStyles.message} selectable>
+          {error.message}
+        </Text>
+        {error.stack ? (
+          <Text style={errorStyles.stack} selectable>
+            {error.stack}
+          </Text>
+        ) : null}
+      </ScrollView>
+      <Pressable onPress={retry} style={errorStyles.button}>
+        <Text style={errorStyles.buttonText}>Coba Lagi</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const { colors, isDark } = useTheme();
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Manrope_400Regular,
     Manrope_500Medium,
     Manrope_600SemiBold,
@@ -28,7 +50,7 @@ export default function RootLayout() {
     Manrope_800ExtraBold,
   });
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded && !fontError) {
     return null;
   }
 
@@ -51,3 +73,46 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+const errorStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    padding: 20,
+    justifyContent: 'center',
+    backgroundColor: '#0F172A',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#F8FAFC',
+    marginBottom: 12,
+  },
+  box: {
+    maxHeight: 320,
+    backgroundColor: '#1E293B',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+  },
+  message: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FCA5A5',
+    marginBottom: 8,
+  },
+  stack: {
+    fontSize: 11,
+    color: '#CBD5E1',
+  },
+  button: {
+    backgroundColor: '#2563EB',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+});

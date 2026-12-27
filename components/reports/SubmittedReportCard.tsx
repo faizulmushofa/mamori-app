@@ -6,6 +6,7 @@ import { createStyles } from '../../styles/my-reports.style';
 import {
   CATEGORY_METADATA,
   STATUS_METADATA,
+  formatDateWithClock,
   resolveBadgePalette,
 } from '../../lib/constants/incident.constants';
 import type { IncidentItem, IncidentStatus } from '../../lib/types/incident.types';
@@ -21,10 +22,11 @@ export interface SubmittedReportCardProps {
   item: IncidentItem;
   maxWidth: number;
   onPress?: (incidentId: string) => void;
+  onDelete?: (incidentId: string) => void;
 }
 
 export const SubmittedReportCard = memo<SubmittedReportCardProps>(
-  function SubmittedReportCard({ item, maxWidth, onPress }) {
+  function SubmittedReportCard({ item, maxWidth, onPress, onDelete }) {
     const { colors, isDark } = useTheme();
     const styles = useThemedStyles(createStyles);
     const [thumbFailed, setThumbFailed] = useState(false);
@@ -171,14 +173,39 @@ export const SubmittedReportCard = memo<SubmittedReportCardProps>(
 
         <View style={styles.itemFooter}>
           <Text style={styles.footerMeta}>
-            {new Date(item.createdAt).toLocaleDateString('id-ID', {
-              day: 'numeric',
-              month: 'short',
-            })}
+            {formatDateWithClock(item.createdAt)}
           </Text>
-          <Text style={styles.footerMetaStrong}>
-            ▲ {item.confirmationsCount} konfirmasi · {(item.photos?.length ?? (item.photoUrl ? 1 : 0))} foto
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={styles.footerMetaStrong}>
+              ▲ {item.confirmationsCount} · 💬 {item.commentsCount ?? 0} · {(item.photos?.length ?? (item.photoUrl ? 1 : 0))} foto
+            </Text>
+            {onDelete && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Hapus laporan ${item.title}`}
+                hitSlop={8}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  onDelete(item.id);
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 3,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: colors.danger,
+                }}
+              >
+                <Ionicons name="trash-outline" size={12} color={colors.danger} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: colors.danger }}>
+                  Hapus
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </Pressable>
     );

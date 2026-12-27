@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,9 @@ import {
   Pressable,
   ScrollView,
   Image,
+  TextInput,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,41 +18,149 @@ import { createStyles } from '../../styles/feed.style';
 import {
   CATEGORY_METADATA,
   STATUS_METADATA,
+  formatClockTime,
+  formatDateWithClock,
   resolveBadgePalette,
 } from '../../lib/constants/incident.constants';
 import { formatDistance } from '../../lib/actions/geo.actions';
+import {
+  addIncidentCommentRemote,
+  deleteIncidentCommentRemote,
+  fetchIncidentComments,
+  type IncidentCommentItem,
+} from '../../lib/actions/incident.actions';
 import type { IncidentItem, IncidentStatus } from '../../lib/types/incident.types';
 
 export interface IncidentDetailSheetProps {
   incident: IncidentItem | null;
   distanceMeters: number | null;
+  currentUserId?: string;
+  hasUpvoted?: boolean;
+  isOwnReport?: boolean;
   hasResolvedVote?: boolean;
   isStaffOrAdmin?: boolean;
+  isAdmin?: boolean;
   onClose: () => void;
   onOpenMap: (incident: IncidentItem) => void;
   onPressAuthor?: (userId: string) => void;
   onAddPhoto?: (incident: IncidentItem, mode: 'evidence' | 'resolution') => void;
+  onVoteStillThere?: (incidentId: string) => void;
   onVoteResolved?: (incidentId: string) => void;
   onStaffStatusChange?: (incidentId: string, status: IncidentStatus) => void;
+  onDeleteIncident?: (incidentId: string) => void;
+  onRequireAuth?: () => void;
+  onCommentsCountDelta?: (incidentId: string, delta: number) => void;
 }
 
 export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
   function IncidentDetailSheet({
     incident,
     distanceMeters,
+    currentUserId,
+    hasUpvoted = false,
+    isOwnReport = false,
     hasResolvedVote = false,
     isStaffOrAdmin = false,
+    isAdmin = false,
     onClose,
     onOpenMap,
     onPressAuthor,
     onAddPhoto,
+    onVoteStillThere,
     onVoteResolved,
     onStaffStatusChange,
+    onDeleteIncident,
+    onRequireAuth,
+    onCommentsCountDelta,
   }) {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     const styles = useThemedStyles(createStyles);
     const { modalMaxWidth } = useResponsiveLayout();
+    const [comments, setComments] = useState<IncidentCommentItem[]>([]);
+    const [loadingComments, setLoadingComments] = useState(false);
+    const [commentDraft, setCommentDraft] = useState('');
+    const [sendingComment, setSendingComment] = useState(false);
+
+    const activeIncidentId = incident?.id ?? null;
+
+    useEffect(() => {
+      let active = true;
+      if (!activeIncidentId) {
+        setComments([]);
+        setCommentDraft('');
+        return;
+      }
+      setLoadingComments(true);
+      fetchIncidentComments(activeIncidentId)
+        .then((rows) => {
+          if (active) setComments(rows);
+        })
+        .finally(() => {
+          if (active) setLoadingComments(false);
+        });
+      return () => {
+        active = false;
+      };
+    }, [activeIncidentId]);
+
+    const handleSendComment = useCallback(async () => {
+      if (!incident) return;
+      if (!currentUserId) {
+        onRequireAuth?.();
+        return;
+      }
+      const trimmed = commentDraft.trim();
+      if (!trimmed || sendingComment) return;
+
+      setSendingComment(true);
+      try {
+        const res = await addIncidentCommentRemote({
+          incidentId: incident.id,
+          userId: currentUserId,
+          body: trimmed,
+        });
+        if (!res.ok || !res.comment) {
+          Alert.alert(
+            'Gagal Mengirim Komentar',
+            res.errorMessage || 'Periksa koneksi Anda lalu coba lagi.'
+          );
+          return;
+        }
+        setComments((prev) => [...prev, res.comment!]);
+        setCommentDraft('');
+        onCommentsCountDelta?.(incident.id, 1);
+      } finally {
+        setSendingComment(false);
+      }
+    }, [commentDraft, currentUserId, incident, onCommentsCountDelta, onRequireAuth, sendingComment]);
+
+    const handleDeleteComment = useCallback(
+      (commentId: string) => {
+        if (!incident) return;
+        Alert.alert('Hapus Komentar', 'Hapus komentar ini?', [
+          { text: 'Batal', style: 'cancel' },
+          {
+            text: 'Hapus',
+            style: 'destructive',
+            onPress: async () => {
+              const res = await deleteIncidentCommentRemote(commentId);
+              if (!res.ok) {
+                Alert.alert('Gagal', res.errorMessage || 'Tidak dapat menghapus komentar.');
+                return;
+              }
+              setComments((prev) => prev.filter((c) => c.id !== commentId));
+              onCommentsCountDelta?.(incident.id, -1);
+            },
+          },
+        ]);
+      },
+      [incident, onCommentsCountDelta]
+    );
+
+    const canDeletePost = Boolean(
+      incident && onDeleteIncident && (isOwnReport || isAdmin)
+    );
 
     const photos =
       incident?.photos && incident.photos.length > 0
@@ -116,6 +227,15 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
                 </View>
 
                 <Text style={styles.detailTitle}>{incident.title}</Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: colors.textMuted,
+                    marginBottom: 8,
+                  }}
+                >
+                  Diunggah {formatDateWithClock(incident.createdAt)}
+                </Text>
                 <Text style={styles.detailBody}>{incident.description}</Text>
 
                 {photos.length > 0 && (
@@ -161,6 +281,9 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
                             numberOfLines={1}
                           >
                             Oleh {photo.uploaderName}
+                            {photo.uploadedAt
+                              ? ` · ${formatClockTime(photo.uploadedAt)}`
+                              : ''}
                           </Text>
                         </View>
                       </View>
@@ -221,6 +344,56 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
                     </Text>
 
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {onVoteStillThere && (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => onVoteStillThere(incident.id)}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 5,
+                            paddingHorizontal: 10,
+                            paddingVertical: 8,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor:
+                              hasUpvoted || isOwnReport
+                                ? colors.danger
+                                : colors.border,
+                            backgroundColor:
+                              hasUpvoted || isOwnReport
+                                ? colors.surface
+                                : colors.surfaceSubtle,
+                          }}
+                        >
+                          <Ionicons
+                            name={
+                              hasUpvoted || isOwnReport
+                                ? 'arrow-up-circle'
+                                : 'arrow-up-circle-outline'
+                            }
+                            size={15}
+                            color={
+                              hasUpvoted || isOwnReport
+                                ? colors.danger
+                                : colors.textMain
+                            }
+                          />
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: '600',
+                              color:
+                                hasUpvoted || isOwnReport
+                                  ? colors.danger
+                                  : colors.textMain,
+                            }}
+                          >
+                            Masih Ada ({incident.confirmationsCount}/{verifyTarget})
+                          </Text>
+                        </Pressable>
+                      )}
+
                       {onAddPhoto && (
                         <Pressable
                           accessibilityRole="button"
@@ -355,6 +528,160 @@ export const IncidentDetailSheet = memo<IncidentDetailSheetProps>(
                       </View>
                     )}
                   </View>
+                )}
+
+                {/* Bagian Komentar Komunitas */}
+                <View
+                  style={{
+                    marginBottom: 14,
+                    padding: 12,
+                    borderRadius: 12,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    gap: 10,
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textMain }}>
+                    Komentar ({comments.length})
+                  </Text>
+
+                  {loadingComments ? (
+                    <ActivityIndicator size="small" color={colors.textMuted} />
+                  ) : comments.length === 0 ? (
+                    <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                      Belum ada komentar. Jadilah yang pertama memberi info terbaru.
+                    </Text>
+                  ) : (
+                    <View style={{ gap: 8 }}>
+                      {comments.map((c) => {
+                        const canDeleteComment = Boolean(
+                          currentUserId && (c.userId === currentUserId || isAdmin)
+                        );
+                        return (
+                          <View
+                            key={c.id}
+                            style={{
+                              padding: 9,
+                              borderRadius: 10,
+                              backgroundColor: colors.surface,
+                              borderWidth: 1,
+                              borderColor: colors.hairline,
+                              gap: 3,
+                            }}
+                          >
+                            <View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textMain }}>
+                                {c.userName} ·{' '}
+                                <Text style={{ fontWeight: '400', color: colors.textMuted }}>
+                                  {formatClockTime(c.createdAt)}
+                                </Text>
+                              </Text>
+                              {canDeleteComment && (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Hapus komentar"
+                                  hitSlop={8}
+                                  onPress={() => handleDeleteComment(c.id)}
+                                >
+                                  <Ionicons
+                                    name="trash-outline"
+                                    size={14}
+                                    color={colors.danger}
+                                  />
+                                </Pressable>
+                              )}
+                            </View>
+                            <Text style={{ fontSize: 12.5, color: colors.textBody, lineHeight: 18 }}>
+                              {c.body}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TextInput
+                      placeholder={
+                        currentUserId
+                          ? 'Tulis komentar atau update kondisi...'
+                          : 'Masuk untuk menulis komentar...'
+                      }
+                      placeholderTextColor={colors.textLight}
+                      value={commentDraft}
+                      onChangeText={setCommentDraft}
+                      maxLength={500}
+                      style={{
+                        flex: 1,
+                        minHeight: 38,
+                        maxHeight: 90,
+                        borderRadius: 10,
+                        paddingHorizontal: 11,
+                        paddingVertical: 8,
+                        backgroundColor: colors.surface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        color: colors.textMain,
+                        fontSize: 12.5,
+                      }}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Kirim komentar"
+                      disabled={sendingComment}
+                      onPress={() => void handleSendComment()}
+                      style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: 10,
+                        backgroundColor: colors.primary,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        opacity: sendingComment ? 0.6 : 1,
+                      }}
+                    >
+                      {sendingComment ? (
+                        <ActivityIndicator size="small" color={colors.textInverse} />
+                      ) : (
+                        <Ionicons name="send" size={16} color={colors.textInverse} />
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+
+                {canDeletePost && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Hapus postingan"
+                    onPress={() => {
+                      const targetId = incident.id;
+                      onDeleteIncident?.(targetId);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      paddingVertical: 10,
+                      marginBottom: 10,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: colors.danger,
+                      backgroundColor: colors.surface,
+                    }}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.danger }}>
+                      Hapus Postingan
+                    </Text>
+                  </Pressable>
                 )}
 
                 <View style={styles.detailActionsRow}>

@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Platform,
+  Alert,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,7 +25,7 @@ import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { createStyles } from '../../styles/feed.style';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
 import { useAuth } from '../../hooks/useAuth';
-import { useMamoriStore } from '../../stores/useMamoriStore';
+import { useMamoriStore, mamoriStore } from '../../stores/useMamoriStore';
 import { useIncidentFeedController } from '../../hooks/useIncidentFeedController';
 import { CATEGORY_METADATA } from '../../lib/constants/incident.constants';
 import {
@@ -85,7 +86,8 @@ export default function FeedScreen() {
   } = useResponsiveLayout();
   const columnWidth = useLandscapePostCard ? landscapeFeedMaxWidth : feedMaxWidth;
   const { coords, getDistanceTo } = useLocationTracking();
-  const { isAuthenticated, profile } = useAuth();
+  const { isAuthenticated, profile, user } = useAuth();
+  const currentUserId = user?.id ?? profile?.id;
 
   const incidents = useMamoriStore((s) => s.incidents);
   const upvotedIds = useMamoriStore((s) => s.upvotedIds);
@@ -94,6 +96,8 @@ export default function FeedScreen() {
   const isRefreshing = useMamoriStore((s) => s.isRefreshing);
   const refreshIncidents = useMamoriStore((s) => s.refreshIncidents);
   const toggleUpvote = useMamoriStore((s) => s.toggleUpvote);
+  const deleteIncident = useMamoriStore((s) => s.deleteIncident);
+  const adjustCommentsCount = useMamoriStore((s) => s.adjustCommentsCount);
 
   const userCoords = useMemo(
     () => (coords ? { latitude: coords.latitude, longitude: coords.longitude } : null),
@@ -157,9 +161,21 @@ export default function FeedScreen() {
         setAuthSheetVisible(true);
         return;
       }
-      void toggleUpvote(incidentId, voteType);
+      if (voteType === 'still_there' && currentUserId) {
+        const target = mamoriStore
+          .getState()
+          .incidents.find((inc) => inc.id === incidentId);
+        if (target?.reporterId === currentUserId) {
+          Alert.alert(
+            'Laporan Anda Sendiri',
+            'Dukungan awal Anda (1 suara) sudah otomatis tercatat saat mengunggah laporan ini.'
+          );
+          return;
+        }
+      }
+      void toggleUpvote(incidentId, voteType, currentUserId);
     },
-    [isAuthenticated, toggleUpvote]
+    [currentUserId, isAuthenticated, toggleUpvote]
   );
 
   const handleVoteResolved = useCallback(
@@ -168,6 +184,39 @@ export default function FeedScreen() {
     },
     [handleUpvote]
   );
+
+  const handleDeleteIncident = useCallback(
+    (incidentId: string) => {
+      Alert.alert(
+        'Hapus Postingan?',
+        'Laporan beserta foto dan komentarnya akan dihapus permanen.',
+        [
+          { text: 'Batal', style: 'cancel' },
+          {
+            text: 'Hapus',
+            style: 'destructive',
+            onPress: async () => {
+              const res = await deleteIncident(incidentId);
+              if (!res.ok) {
+                Alert.alert(
+                  'Gagal Menghapus',
+                  res.errorMessage || 'Periksa koneksi Anda lalu coba lagi.'
+                );
+                return;
+              }
+              setDetailIncident(null);
+            },
+          },
+        ]
+      );
+    },
+    [deleteIncident]
+  );
+
+  const handleRequireAuthFromDetail = useCallback(() => {
+    setDetailIncident(null);
+    setAuthSheetVisible(true);
+  }, []);
 
   const handlePressAuthor = useCallback(
     (userId: string) => {
@@ -275,6 +324,9 @@ export default function FeedScreen() {
       const campusDistance = quantizeCampusDistanceMeters(
         getDistanceTo(item.coordinates)
       );
+      const isOwnReport = Boolean(
+        currentUserId && item.reporterId === currentUserId
+      );
       const isUpvoted = Boolean(upvotedIds[item.id]);
 
       return (
@@ -282,6 +334,7 @@ export default function FeedScreen() {
           incident={item}
           distanceMeters={campusDistance}
           hasUpvoted={isUpvoted}
+          isOwnReport={isOwnReport}
           hasResolvedVote={Boolean(resolvedVotedIds[item.id])}
           isHighlighted={highlightedIncidentId === item.id}
           onUpvote={handleUpvote}
@@ -293,6 +346,7 @@ export default function FeedScreen() {
       );
     },
     [
+      currentUserId,
       getDistanceTo,
       upvotedIds,
       resolvedVotedIds,
@@ -304,9 +358,17 @@ export default function FeedScreen() {
     ]
   );
 
+  const activeDetailIncident = useMemo(() => {
+    if (!detailIncident) return null;
+    return incidents.find((i) => i.id === detailIncident.id) ?? detailIncident;
+  }, [detailIncident, incidents]);
+
   const detailDistanceMeters = useMemo(
-    () => (detailIncident ? getDistanceTo(detailIncident.coordinates) : null),
-    [detailIncident, getDistanceTo]
+    () =>
+      activeDetailIncident
+        ? getDistanceTo(activeDetailIncident.coordinates)
+        : null,
+    [activeDetailIncident, getDistanceTo]
   );
 
   const feedHeaderChrome = (
@@ -596,20 +658,38 @@ export default function FeedScreen() {
       />
 
       <IncidentDetailSheet
-        incident={detailIncident}
+        incident={activeDetailIncident}
         distanceMeters={detailDistanceMeters}
+        currentUserId={currentUserId}
+        hasUpvoted={
+          activeDetailIncident
+            ? Boolean(upvotedIds[activeDetailIncident.id])
+            : false
+        }
+        isOwnReport={Boolean(
+          activeDetailIncident &&
+            currentUserId &&
+            activeDetailIncident.reporterId === currentUserId
+        )}
         hasResolvedVote={
-          detailIncident ? Boolean(resolvedVotedIds[detailIncident.id]) : false
+          activeDetailIncident
+            ? Boolean(resolvedVotedIds[activeDetailIncident.id])
+            : false
         }
         isStaffOrAdmin={
           profile?.role === 'staff' || profile?.role === 'admin'
         }
+        isAdmin={profile?.role === 'admin'}
         onClose={handleCloseDetailSheet}
         onOpenMap={handleOpenMap}
         onPressAuthor={handlePressAuthor}
         onAddPhoto={handleAddPhoto}
+        onVoteStillThere={(incId) => handleUpvote(incId, 'still_there')}
         onVoteResolved={handleVoteResolved}
         onStaffStatusChange={handleStaffStatusChange}
+        onDeleteIncident={handleDeleteIncident}
+        onRequireAuth={handleRequireAuthFromDetail}
+        onCommentsCountDelta={adjustCommentsCount}
       />
 
       {/* Switcher Untuk Anda / Terdekat - vertikal menempel di sisi kanan, tengah layar */}

@@ -1,0 +1,176 @@
+================================================================================
+LAPORAN PROGRES MINGGU KE-6 (PERTEMUAN 14 — MILESTONE 6)
+PROYEK TUGAS BESAR PEMROGRAMAN MOBILE: MAMORI
+================================================================================
+
+Tanggal Laporan : 21 Desember 2026
+Topik Proyek    : SDG 11 — Civic Infrastructure & Campus Disaster Mitigation
+Studi Kasus     : Universitas Muhammadiyah Malang (UMM) Kampus III, II, & I
+Branch Git      : feat/automated-testing-eas-build
+Target Silabus  : Sub-CPMK 12 — Automated Unit & UI Integration Testing,
+                  & Standalone EAS Build Generation
+
+--------------------------------------------------------------------------------
+1. RINGKASAN CAPAIAN MINGGU KE-6
+--------------------------------------------------------------------------------
+Pada minggu ke-6 pengerjaan proyek (Pertemuan 14 / Milestone 6), seluruh luaran
+wajib silabus untuk pengujian terautomasi (unit test spasial, unit test store
+Zustand, dan integration test komponen antarmuka) serta penyiapan konfigurasi
+Standalone EAS Build telah diselesaikan dan diverifikasi, mencakup:
+- Perluasan validasi defensif & unit testing utilitas spasial pada
+  `lib/actions/geo.actions.ts` dan `tests/haversine.test.ts` meliputi validasi
+  rentang WGS84 (`isValidCoordinates`), clamping titik antipodal, skenario
+  lintas belahan bumi, lintas antemeridian (±180°), serta kasus batas (`NaN`,
+  out-of-range, radius 0/negatif, dan poligon kosong/<3 titik).
+- Perluasan unit testing store Zustand pada `tests/store.test.ts` dengan
+  isolasi penuh per test (`beforeEach`), verifikasi state awal, transisi
+  loading (`isLoadingFeed` & `isRefreshing`), selector kampus, aksi draf &
+  publikasi, serta perbaikan bug penanganan error pada `hydrateStore` &
+  `refreshIncidents` di `stores/createMamoriStore.ts` agar indikator loading
+  tidak menggantung saat jaringan gagal.
+- Penyiapan infrastruktur pengujian antarmuka menggunakan Jest 30, `jest-expo`,
+  dan `@testing-library/react-native` v14 (`jest.config.js`, `jest.setup.js`,
+  script `npm run test:ui` & `npm run test:all`) beserta 2 suite integration
+  test komponen utama (`FeedScreen` dan `MapScreen`) yang menguji interaksi
+  pengguna nyata terhadap Zustand store, RxJS search pipeline, dan kalkulasi
+  spasial Haversine/poligon UMM.
+- Penyiapan konfigurasi build mandiri (Standalone EAS Build) pada `eas.json`
+  (profil `development`, `preview` APK, dan `production` AAB/Store) serta
+  kelengkapan identitas paket di `app.json` (`com.umm.mamori`, `versionCode`,
+  `buildNumber`, dan deskripsi izin kamera/lokasi iOS).
+- Migrasi penuh 4 skema SQL 3NF + PostGIS serta seeding 3 akun demo permanen
+  (`student@mamori.ac.id`, `staff@mamori.ac.id`, `admin@mamori.ac.id`) ke
+  instance Supabase Cloud baru dengan verifikasi autentikasi `HTTP 200 OK`.
+
+--------------------------------------------------------------------------------
+2. KESESUAIAN DENGAN DOKUMEN SPESIFIKASI & PRD
+--------------------------------------------------------------------------------
+1) Panduan §4 (Pertemuan 14 / Sub-CPMK 12):
+   - Unit Testing utilitas/kalkulasi spasial (kasus normal & edge)   : TERPENUHI
+   - Unit Testing store Zustand terisolasi (action, selector, error) : TERPENUHI
+   - Integration Testing komponen UI + store + spasial (RNTL)        : TERPENUHI
+   - Konfigurasi `eas.json` & `app.json` (APK preview & AAB prod)    : TERPENUHI
+2) Kriteria Rubrik Evaluasi (§5):
+   - Cakupan pengujian deterministik & isolasi state                 : TERPENUHI
+   - Verifikasi interaksi UI nyata terhadap state & spasial          : TERPENUHI
+   - Kesiapan paket rilis mandiri (Standalone EAS Build config)      : TERPENUHI
+
+--------------------------------------------------------------------------------
+3. RINCIAN PEKERJAAN TEKNIS YANG TELAH DISELESAIKAN
+--------------------------------------------------------------------------------
+
+A. Unit Testing & Validasi Defensif Utilitas Spasial
+   File terkait:
+   - lib/actions/geo.actions.ts
+   - tests/haversine.test.ts
+
+   Hasil pekerjaan:
+   1) Menambahkan `isValidCoordinates()` untuk memvalidasi rentang WGS84
+      (`latitude` [-90, 90], `longitude` [-180, 180], menolak `NaN`/`Infinity`/
+      `null`/`undefined`).
+   2) Menambahkan clamping nilai `a` pada `[0, 1]` di `calculateDistance()`
+      agar titik antipodal tidak menghasilkan `NaN` akibat galat floating-point,
+      serta guard input invalid/radius negatif pada `isWithinRadius()`,
+      `isPointInsidePolygon()`, dan `formatDistance()`.
+   3) Memperluas `tests/haversine.test.ts` dengan fixture koordinat deterministik
+      mencakup lintas ekuator (Sydney -> Tokyo), longitude negatif (London ->
+      New York), lintas antemeridian (179.9°E <-> 179.9°W), titik antipodal
+      (Kutub Utara <-> Kutub Selatan), serta seluruh kasus batas input invalid.
+
+B. Unit Testing Store Zustand & Perbaikan Error Handling Loading State
+   File terkait:
+   - stores/createMamoriStore.ts
+   - tests/store.test.ts
+
+   Hasil pekerjaan:
+   1) Menambahkan blok `try/catch` pada `hydrateStore()` dan `refreshIncidents()`
+      di `stores/createMamoriStore.ts` sehingga kegagalan jaringan otomatis
+      mereset `isLoadingFeed`/`isRefreshing` ke `false` dan beralih ke mode
+      `offline-cache` tanpa membuat UI macet pada status loading.
+   2) Memperluas `tests/store.test.ts` dengan `beforeEach` yang membuat instance
+      store baru per test (memanfaatkan dependency injection persistence untuk
+      isolasi 100%), menguji state awal, transisi loading (`true -> false`),
+      selector & derived state kampus (`activeCampus`), `addOrPublishIncident`,
+      `removeOfflineDraft`, serta skenario kegagalan `fetchIncidents` dan
+      `syncPendingDrafts` (memastikan draf lokal tetap aman dan banner beralih
+      ke status `error`).
+
+C. Integration Testing Komponen Antarmuka (Jest 30 + RNTL v14)
+   File terkait:
+   - package.json
+   - jest.config.js & jest.setup.js
+   - tests/integration/FeedScreen.integration.test.tsx
+   - tests/integration/MapScreen.integration.test.tsx
+
+   Hasil pekerjaan:
+   1) Memasang `jest`, `jest-expo`, `@testing-library/react-native` v14.1.1,
+      dan `@types/jest` pada `devDependencies`, memisahkan runner `npm run test`
+      (`node:test` untuk `tests/*.test.ts`) dan `npm run test:ui` (Jest untuk
+      `tests/integration/**/*.test.tsx`), serta menambahkan `npm run test:all`.
+   2) Menyiapkan `jest.config.js` (resolusi `expo-modules-core` SDK 58 &
+      `transformIgnorePatterns`) dan `jest.setup.js` (mock resmi `AsyncStorage`
+      serta variabel env uji Supabase).
+   3) Membangun `FeedScreen.integration.test.tsx`: menguji render daftar dari
+      `mamoriStore` beserta jarak Haversine asli (`379 m`), interaksi filter
+      chip kategori (`Listrik` -> `Semua`), pencarian live via pipeline RxJS,
+      dan aksi tombol konfirmasi (`Konfirmasi masalah masih ada di lokasi`)
+      yang memperbarui `upvotedIds` dan `confirmationsCount` pada store & UI.
+   4) Membangun `MapScreen.integration.test.tsx`: menguji pergantian kampus
+      (`UMM Kampus 3` -> `UMM Kampus 2`) terhadap `activeCampus` di store,
+      aktivasi simulasi lokasi dalam poligon (`Tes di GKB 3`), deteksi radius
+      duplikat `<=10m`, pembukaan `DuplicateDetectionModal`, dan penggabungan
+      bukti tambahan (`mergeDuplicateConfirmation`) ke Zustand store.
+
+D. Konfigurasi Standalone EAS Build & Migrasi/Seeding Supabase Cloud
+   File terkait:
+   - eas.json
+   - app.json
+   - supabase/migrations/*.sql & supabase/seed.sql
+
+   Hasil pekerjaan:
+   1) Melengkapi `app.json` dengan `android.package` (`com.umm.mamori`),
+      `android.versionCode` (`1`), `ios.bundleIdentifier` (`com.umm.mamori`),
+      `ios.buildNumber` (`"1"`), serta deskripsi izin `NSCameraUsageDescription`
+      dan `NSLocationWhenInUseUsageDescription`.
+   2) Menyusun `eas.json` dengan 3 profil: `development` (dev client `.apk` &
+      iOS simulator), `preview` (distribusi internal standalone Android `.apk`),
+      dan `production` (distribusi store Android `.aab` dengan `autoIncrement`).
+   3) Menjalankan migrasi skema 3NF + PostGIS dan `supabase/seed.sql` melalui
+      Session Pooler (`aws-1-eu-west-1.pooler.supabase.com`) ke instance
+      Supabase Cloud aktif serta memverifikasi login 3 akun demo (`HTTP 200`)
+      dan view `incidents_feed_view` (`HTTP 200`).
+
+--------------------------------------------------------------------------------
+4. HASIL PENGUJIAN & VERIFIKASI KODE
+--------------------------------------------------------------------------------
+Seluruh pengujian unit, integration test UI, typecheck, dan linter pada berkas
+yang dikembangkan di branch `feat/automated-testing-eas-build` telah lolos:
+
+- Eksekusi Unit Testing (npm run test / node:test)             : LULUS (110/110 tes, 30 suite)
+  * Mencakup tambahan skenario spasial lintas belahan bumi/antemeridian/edge
+    cases pada `tests/haversine.test.ts` serta isolasi state, loading,
+    selector, dan error handling pada `tests/store.test.ts`.
+- Eksekusi UI Integration Testing (npm run test:ui / Jest)     : LULUS (5/5 tes, 2 suite)
+  * `tests/integration/FeedScreen.integration.test.tsx` (3/3 lulus)
+  * `tests/integration/MapScreen.integration.test.tsx` (2/2 lulus)
+- Pemeriksaan Tipe Pengujian (npm run typecheck:test)          : LULUS (0 error)
+- Pemeriksaan Tipe Aplikasi (`tsc --noEmit`, di luar berkas
+  untracked lama `components/ui/IncidentDetailSheet.tsx`)      : LULUS (0 error)
+- Pemeriksaan ESLint berkas baru & diubah                      : LULUS (0 error, 4 warning)
+  * 4 warning `@typescript-eslint/no-require-imports` berasal dari `require()`
+    di dalam `jest.mock()` factory yang merupakan pola standar hoisting Jest.
+- Verifikasi Backend Supabase Cloud (Auth & Feed View)         : LULUS (HTTP 200 OK)
+
+--------------------------------------------------------------------------------
+5. RENCANA KERJA MINGGU KE-7 (PERTEMUAN 15 — MILESTONE 7)
+--------------------------------------------------------------------------------
+Mengacu pada Panduan Tugas Besar §4 (Pertemuan 15 / Finalisasi & Live Demo):
+1) Menjalankan `npx expo-doctor`, mendaftarkan EAS Environment Variables
+   Supabase, mengeksekusi `npx eas-cli@latest build --platform android
+   --profile preview` untuk menghasilkan Standalone Android APK, serta
+   memverifikasi instalasi dan penggunaan langsung di perangkat fisik.
+2) Membersihkan berkas untracked lama (`components/ui/`), melakukan merge
+   branch `feat/automated-testing-eas-build` ke `dev` dan `main`.
+3) Memperbarui `README.md`, menyusun laporan akhir Bab I–V (termasuk refleksi
+   integrasi AIK), dan mempersiapkan demonstrasi aplikasi secara langsung.
+================================================================================
