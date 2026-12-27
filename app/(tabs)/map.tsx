@@ -55,9 +55,21 @@ export default function MapScreen() {
   );
 
   const [isSimulatedInside, setIsSimulatedInside] = useState<boolean>(false);
-  const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(
-    () => incidents[0]?.id ?? null
+  const routeFocusKey = incidentId ? `${incidentId}:${focusTs ?? ''}` : '';
+  const [manualSelection, setManualSelection] = useState<{
+    focusKey: string;
+    id: string | null;
+  }>(() => ({ focusKey: '', id: incidents[0]?.id ?? null }));
+
+  const routeTarget = useMemo(
+    () => (incidentId ? incidents.find((item) => item.id === incidentId) ?? null : null),
+    [incidents, incidentId]
   );
+
+  const selectedIncidentId =
+    routeTarget && manualSelection.focusKey !== routeFocusKey
+      ? routeTarget.id
+      : manualSelection.id;
 
   const [duplicateModalVisible, setDuplicateModalVisible] = useState<boolean>(false);
   const [testedIncident, setTestedIncident] = useState<IncidentItem | null>(null);
@@ -89,17 +101,15 @@ export default function MapScreen() {
   );
 
   useEffect(() => {
-    if (incidentId) {
-      const target = incidents.find((item) => item.id === incidentId);
-      if (target) {
-        const targetCampus =
-          UMM_CAMPUSES.find((c) => c.id === (target.campusId ?? 'umm-3')) ??
-          DEFAULT_CAMPUS;
+    if (routeTarget) {
+      const targetCampus =
+        UMM_CAMPUSES.find((c) => c.id === (routeTarget.campusId ?? 'umm-3')) ??
+        DEFAULT_CAMPUS;
+      if (activeCampus.id !== targetCampus.id) {
         setActiveCampus(targetCampus);
-        setSelectedIncidentId(target.id);
       }
     }
-  }, [incidentId, focusTs, incidents, setActiveCampus]);
+  }, [routeTarget, activeCampus.id, setActiveCampus]);
 
   const handleSelectCampus = useCallback(
     (campus: CampusZone) => {
@@ -107,9 +117,9 @@ export default function MapScreen() {
       const firstInCampus =
         incidents.find((item) => (item.campusId ?? 'umm-3') === campus.id) ??
         null;
-      setSelectedIncidentId(firstInCampus?.id ?? null);
+      setManualSelection({ focusKey: routeFocusKey, id: firstInCampus?.id ?? null });
     },
-    [incidents, setActiveCampus]
+    [incidents, routeFocusKey, setActiveCampus]
   );
 
   const selectedDistance = useMemo(() => {
@@ -120,9 +130,12 @@ export default function MapScreen() {
     );
   }, [effectiveCoords, selectedIncident]);
 
-  const handleSelectIncident = useCallback((incident: IncidentItem | null) => {
-    setSelectedIncidentId(incident?.id ?? null);
-  }, []);
+  const handleSelectIncident = useCallback(
+    (incident: IncidentItem | null) => {
+      setManualSelection({ focusKey: routeFocusKey, id: incident?.id ?? null });
+    },
+    [routeFocusKey]
+  );
 
   const handleCheckDuplicate = useCallback(
     (incident: IncidentItem) => {
@@ -224,7 +237,7 @@ export default function MapScreen() {
             userCoords={effectiveCoords}
             haversineDistance={selectedDistance}
             onCheckDuplicate={handleCheckDuplicate}
-            onClose={() => setSelectedIncidentId(null)}
+            onClose={() => handleSelectIncident(null)}
             onViewDetails={(inc) =>
               router.push({
                 pathname: '/(tabs)',
@@ -261,9 +274,9 @@ export default function MapScreen() {
         distanceMeters={
           effectiveCoords && testedIncident
             ? calculateHaversineDistance(
-                effectiveCoords,
-                testedIncident.coordinates
-              )
+              effectiveCoords,
+              testedIncident.coordinates
+            )
             : null
         }
         onMerge={handleMergeDuplicate}

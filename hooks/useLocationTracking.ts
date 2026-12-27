@@ -1,6 +1,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type * as Location from 'expo-location';
-import { getCurrentCoords, requestLocationPermission, watchCoords } from '../lib/actions/location.actions';
+import {
+  getCurrentCoords,
+  requestLocationPermission,
+  watchCoords,
+} from '../lib/actions/location.actions';
+import {
+  createLocationTrackingSession,
+  type LocationTrackerState,
+  type LocationTrackingSession,
+} from '../lib/actions/locationSession.actions';
 import {
   calculateDistance,
   calculateHaversineDistance,
@@ -10,7 +19,6 @@ import {
 } from '../lib/actions/geo.actions';
 import type { Coordinates } from '../lib/types/geo.types';
 import type {
-  LocationSubscription,
   LocationTrackingOptions,
   LocationTrackingResult,
 } from '../lib/types/location.types';
@@ -32,69 +40,62 @@ export interface ExtendedLocationTrackingResult extends LocationTrackingResult {
 
 export { type LocationTrackingOptions, type LocationTrackingResult };
 
+const INITIAL_STATE: LocationTrackerState<Location.LocationObjectCoords> = {
+  coords: null,
+  errorMsg: null,
+  isLoading: true,
+  permissionGranted: false,
+};
+
 /**
  * React Hook utama untuk melacak lokasi dan kalkulasi jarak spasial Haversine di frontend.
- * Memenuhi spesifikasi Pertemuan 9 & PRD F-02, F-11.
- * Mencegah kebocoran memori (Zero Memory Leak) dengan pembersihan listener otomatis saat unmount.
+ * Memenuhi spesifikasi Pertemuan 9, Pertemuan 13 (Zero Memory Leak), & PRD F-02, F-11.
  */
 export function useLocationTracking(
   options: LocationTrackingOptions = {}
 ): ExtendedLocationTrackingResult {
-  const [coords, setCoords] = useState<Location.LocationObjectCoords | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [permissionGranted, setPermissionGranted] = useState<boolean>(false);
+  const [state, setState] =
+    useState<LocationTrackerState<Location.LocationObjectCoords>>(INITIAL_STATE);
 
-  const subscriptionRef = useRef<LocationSubscription | null>(null);
+  const sessionRef = useRef<LocationTrackingSession | null>(null);
   const { distanceInterval, timeInterval, accuracy } = options;
 
-  const startTracking = useCallback(async () => {
-    setIsLoading(true);
-    setErrorMsg(null);
-
-    try {
-      const permission = await requestLocationPermission();
-      if (permission.status !== 'granted') {
-        setErrorMsg('Izin akses lokasi ditolak');
-        setPermissionGranted(false);
-        setIsLoading(false);
-        return;
-      }
-
-      setPermissionGranted(true);
-      setCoords(await getCurrentCoords(accuracy));
-      setIsLoading(false);
-
-      subscriptionRef.current?.remove();
-      subscriptionRef.current = await watchCoords(
-        { distanceInterval, timeInterval, accuracy },
-        setCoords
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengakses GPS');
-      setIsLoading(false);
-    }
-  }, [accuracy, distanceInterval, timeInterval]);
-
   useEffect(() => {
-    startTracking();
+    const session = createLocationTrackingSession<Location.LocationObjectCoords>(
+      {
+        requestPermission: requestLocationPermission,
+        getCurrentCoords,
+        watchCoords,
+      },
+      (patch) => {
+        setState((prev) => ({ ...prev, ...patch }));
+      }
+    );
+    sessionRef.current = session;
+    void session.start({ distanceInterval, timeInterval, accuracy });
 
     return () => {
-      // zero memory leak cleanup on unmount
-      subscriptionRef.current?.remove();
-      subscriptionRef.current = null;
+      session.dispose();
+      sessionRef.current = null;
     };
-  }, [startTracking]);
+  }, [accuracy, distanceInterval, timeInterval]);
+
+  const refresh = useCallback(async () => {
+    await sessionRef.current?.start({ distanceInterval, timeInterval, accuracy });
+  }, [accuracy, distanceInterval, timeInterval]);
 
   const getDistanceTo = useCallback(
     (target: Coordinates): number | null => {
-      if (!coords) return null;
+      if (!state.coords) return null;
       return calculateDistance(
-        { latitude: coords.latitude, longitude: coords.longitude },
+        {
+          latitude: state.coords.latitude,
+          longitude: state.coords.longitude,
+        },
         target
       );
     },
-    [coords]
+    [state.coords]
   );
 
   const formatDistanceTo = useCallback(
@@ -106,11 +107,11 @@ export function useLocationTracking(
   );
 
   return {
-    coords,
-    errorMsg,
-    isLoading,
-    permissionGranted,
-    refresh: startTracking,
+    coords: state.coords,
+    errorMsg: state.errorMsg,
+    isLoading: state.isLoading,
+    permissionGranted: state.permissionGranted,
+    refresh,
     getDistanceTo,
     formatDistanceTo,
   };

@@ -2,6 +2,8 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateDistance,
+  formatDistance,
+  isValidCoordinates,
   isWithinRadius,
   isPointInsidePolygon,
   DUPLICATE_RADIUS_METERS,
@@ -159,5 +161,141 @@ describe('Geofence poligon denah UMM Kampus III (Tlogomas, Malang)', () => {
       ),
       false
     );
+  });
+});
+
+// ---------------------------------------------------------------------
+// SKENARIO 5: Lintas Belahan Bumi, Antemeridian (±180°), & Antipodal
+// ---------------------------------------------------------------------
+describe('Koordinat lintas belahan bumi, antemeridian, & kutub', () => {
+  const FIXTURE_CROSS_HEMISPHERE = {
+    sydney: { latitude: -33.8688, longitude: 151.2093 },
+    tokyo: { latitude: 35.6762, longitude: 139.6503 },
+    london: { latitude: 51.5074, longitude: -0.1278 },
+    newYork: { latitude: 40.7128, longitude: -74.006 },
+    antemeridianWest: { latitude: 0, longitude: 179.9 },
+    antemeridianEast: { latitude: 0, longitude: -179.9 },
+    northPole: { latitude: 90, longitude: 0 },
+    southPole: { latitude: -90, longitude: 0 },
+  } as const;
+
+  test('menghitung jarak akurat lintas ekuator (Sydney Selatan -> Tokyo Utara ~7.823 km)', () => {
+    const dist = calculateDistance(
+      FIXTURE_CROSS_HEMISPHERE.sydney,
+      FIXTURE_CROSS_HEMISPHERE.tokyo
+    );
+    assert.ok(dist >= 7_800_000 && dist <= 7_850_000, `Jarak tak terduga: ${dist} m`);
+  });
+
+  test('menghitung jarak akurat dengan longitude negatif (London -> New York ~5.570 km)', () => {
+    const dist = calculateDistance(
+      FIXTURE_CROSS_HEMISPHERE.london,
+      FIXTURE_CROSS_HEMISPHERE.newYork
+    );
+    assert.ok(dist >= 5_550_000 && dist <= 5_600_000, `Jarak tak terduga: ${dist} m`);
+  });
+
+  test('menghitung jarak pendek lintas antemeridian (179.9°E <-> 179.9°W ~22,2 km, bukan keliling bumi)', () => {
+    const dist = calculateDistance(
+      FIXTURE_CROSS_HEMISPHERE.antemeridianWest,
+      FIXTURE_CROSS_HEMISPHERE.antemeridianEast
+    );
+    assert.ok(dist >= 22_000 && dist <= 22_500, `Jarak antemeridian tak terduga: ${dist} m`);
+  });
+
+  test('titik antipodal (Kutub Utara <-> Kutub Selatan) menghasilkan setengah keliling bumi tanpa NaN', () => {
+    const dist = calculateDistance(
+      FIXTURE_CROSS_HEMISPHERE.northPole,
+      FIXTURE_CROSS_HEMISPHERE.southPole
+    );
+    assert.ok(Number.isFinite(dist), 'Harus finite');
+    assert.ok(dist >= 20_000_000 && dist <= 20_030_000, `Jarak kutub tak terduga: ${dist} m`);
+  });
+});
+
+// ---------------------------------------------------------------------
+// SKENARIO 6: Validasi Input Tidak Valid & Edge Cases (NaN, Out-of-Range, Radius <= 0)
+// ---------------------------------------------------------------------
+describe('Edge cases & input tidak valid utilitas spasial', () => {
+  const validPoint = { latitude: -7.921182, longitude: 112.599301 };
+
+  test('isValidCoordinates menolak lat/lon di luar rentang, NaN, Infinity, dan null/undefined', () => {
+    assert.equal(isValidCoordinates(validPoint), true);
+    assert.equal(isValidCoordinates({ latitude: 90, longitude: -180 }), true);
+    assert.equal(isValidCoordinates({ latitude: -90, longitude: 180 }), true);
+
+    assert.equal(isValidCoordinates({ latitude: 90.001, longitude: 0 }), false);
+    assert.equal(isValidCoordinates({ latitude: -91, longitude: 0 }), false);
+    assert.equal(isValidCoordinates({ latitude: 0, longitude: 180.1 }), false);
+    assert.equal(isValidCoordinates({ latitude: 0, longitude: -181 }), false);
+    assert.equal(isValidCoordinates({ latitude: Number.NaN, longitude: 112 }), false);
+    assert.equal(isValidCoordinates({ latitude: -7.9, longitude: Number.POSITIVE_INFINITY }), false);
+    assert.equal(isValidCoordinates(null), false);
+    assert.equal(isValidCoordinates(undefined), false);
+  });
+
+  test('calculateDistance mengembalikan NaN jika salah satu koordinat invalid', () => {
+    assert.ok(
+      Number.isNaN(
+        calculateDistance(validPoint, { latitude: 95, longitude: 112.599301 })
+      )
+    );
+    assert.ok(
+      Number.isNaN(
+        calculateDistance({ latitude: Number.NaN, longitude: 0 }, validPoint)
+      )
+    );
+  });
+
+  test('isWithinRadius menangani radius 0, negatif, NaN, dan koordinat invalid secara aman', () => {
+    // Radius 0: hanya true untuk titik identik
+    assert.equal(isWithinRadius(validPoint, validPoint, 0), true);
+    assert.equal(
+      isWithinRadius(validPoint, { latitude: -7.921282, longitude: 112.599301 }, 0),
+      false
+    );
+    // Radius negatif atau NaN selalu false
+    assert.equal(isWithinRadius(validPoint, validPoint, -5), false);
+    assert.equal(isWithinRadius(validPoint, validPoint, Number.NaN), false);
+    // Koordinat invalid selalu false
+    assert.equal(
+      isWithinRadius(validPoint, { latitude: 100, longitude: 200 }, 50),
+      false
+    );
+  });
+
+  test('isPointInsidePolygon menolak array kosong, <3 titik, titik invalid, atau vertex invalid', () => {
+    assert.equal(isPointInsidePolygon(validPoint, []), false);
+    assert.equal(
+      isPointInsidePolygon(validPoint, [
+        { latitude: -7.92, longitude: 112.59 },
+        { latitude: -7.93, longitude: 112.6 },
+      ]),
+      false
+    );
+    assert.equal(
+      isPointInsidePolygon({ latitude: Number.NaN, longitude: 112.59 }, UMM_CAMPUSES[0].boundary),
+      false
+    );
+    assert.equal(
+      isPointInsidePolygon(validPoint, [
+        { latitude: -7.92, longitude: 112.59 },
+        { latitude: -7.93, longitude: 112.6 },
+        { latitude: 999, longitude: 112.61 },
+      ]),
+      false
+    );
+  });
+
+  test('formatDistance memformat meter, kilometer, dan mengembalikan "-" untuk nilai invalid/negatif', () => {
+    assert.equal(formatDistance(0), '0 m');
+    assert.equal(formatDistance(8), '8 m');
+    assert.equal(formatDistance(999), '999 m');
+    assert.equal(formatDistance(1250), '1.3 km');
+    assert.equal(formatDistance(-10), '-');
+    assert.equal(formatDistance(Number.NaN), '-');
+    assert.equal(formatDistance(Number.POSITIVE_INFINITY), '-');
+    assert.equal(formatDistance(null), '-');
+    assert.equal(formatDistance(undefined), '-');
   });
 });

@@ -79,9 +79,9 @@ export const IncidentSummaryCard: React.FC<IncidentSummaryCardProps> = ({
             </Text>
           </View>
 
-          {incident.evacuationBarrier && (
+          {incident.severity === 'tinggi' && incident.status !== 'selesai' && (
             <View style={styles.evacPill}>
-              <Text style={styles.evacPillText}>Jalur Evakuasi</Text>
+              <Text style={styles.evacPillText}>Darurat</Text>
             </View>
           )}
         </View>

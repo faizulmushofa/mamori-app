@@ -1,20 +1,19 @@
 # PRD MAMORI: Platform Pelaporan dan Kesiapsiagaan Kampus
 
-**Versi 1.0 (Draft) | 18 November 2026 | Nama kerja sebelumnya: Civic Pulse**
+**Versi 2.0 (Diselaraskan dengan Implementasi Milestone 1–5) | 14 Desember 2026**
+*Studi Kasus Implementasi: Universitas Muhammadiyah Malang (UMM) Kampus III, II, & I*
 
 ## 1. Ringkasan Produk
 
-**MAMORI** (*Mahasiswa Monitor Risiko*; dari kata Jepang 守り, "menjaga/melindungi") adalah aplikasi mobile berbasis lokasi untuk **melaporkan dan memantau kondisi kampus sampai selesai**, sekaligus menjadi **alat kesiapsiagaan bencana** kampus sepanjang tahun.
+**MAMORI** (*Mahasiswa Monitor Risiko*; dari kata Jepang 守り, "menjaga/melindungi") adalah aplikasi mobile berbasis lokasi (*Location-Based Services*) untuk **melaporkan, memantau, dan memverifikasi kondisi fasilitas serta risiko lingkungan kampus sampai selesai**, sekaligus mendukung **kesiapsiagaan titik keselamatan kampus**.
 
 **Tagline:** *Lihat masalah. Laporkan. Pantau sampai selesai.*
 
-**Posisi:** MAMORI membantu kampus mengetahui kerentanannya sebelum bencana, memastikan semua orang terhitung saat bencana, dan mempercepat pemulihan sesudahnya, dimulai dari laporan sehari-hari yang benar-benar diselesaikan.
+**Posisi:** MAMORI menghubungkan pelapor di lingkungan kampus (mahasiswa, dosen, tenaga kependidikan) dengan pengelola (Sarpras, K3, admin) dalam alur transparan berbasis bukti foto, koordinat GPS, konfirmasi komunitas (*still_there*), dan pemungutan suara penyelesaian (*resolved* + foto bukti selesai).
 
-**Bukan:** media sosial, game berbasis lokasi, aplikasi "lapor bencana", atau pengganti peringatan dini resmi BMKG/BPBD. MAMORI menyediakan **peringatan dini berbasis komunitas yang belum diverifikasi resmi**.
+**Bukan:** media sosial umum, game berbasis lokasi, atau pengganti peringatan dini resmi BMKG/BPBD. MAMORI hanya menyediakan **informasi dan peringatan berbasis komunitas yang belum diverifikasi resmi**.
 
-**Catatan nama:** kepanjangan "Mahasiswa" dipakai karena mahasiswa adalah pengguna utama. Dosen dan staf tetap pengguna sah (lihat bagian Pengguna).
-
-**Kategori:** Civic Infrastructure dan Campus Disaster Preparedness. **SDG:** 11 (Sustainable Cities and Communities).
+**Kategori:** Civic Infrastructure & Campus Disaster Mitigation. **SDG:** 11 (Sustainable Cities and Communities).
 
 ## 2. Latar Belakang dan Masalah
 
@@ -22,11 +21,11 @@
 
 1. Kerusakan fasilitas (lampu mati, atap bocor, drainase tersumbat, pohon lapuk) dilaporkan lewat chat grup atau lisan, tersebar, tidak terlacak, dan sering terlupakan.
 2. Pelapor tidak pernah tahu apakah laporannya ditindaklanjuti, sehingga berhenti melapor.
-3. Pihak pengelola (sarpras, K3) tidak punya data rapi, tidak tahu prioritas, dan menerima laporan duplikat untuk masalah yang sama.
-4. Kesiapsiagaan bencana kampus (jalur evakuasi, titik kumpul, APAR, P3K) jarang dipetakan dan dipantau kondisinya.
-5. Saat bencana, tidak ada cara cepat untuk mengetahui siapa yang sudah aman.
+3. Pihak pengelola (Sarpras, K3) tidak memiliki data terstruktur berbasis lokasi dan menerima laporan duplikat untuk masalah yang sama.
+4. Titik keselamatan kampus (gedung utama, titik kumpul, aset keselamatan) perlu dipetakan dalam satu peta interaktif agar mudah diakses saat darurat maupun pelaporan harian.
+5. Di area kampus dengan sinyal lemah/terputus, pengguna tetap harus bisa mencatat draf laporan secara offline lalu menyinkronkannya saat koneksi kembali.
 
-**Pelajaran dari platform sejenis (LAPOR!, Qlue, FixMyStreet, SeeClickFix):** warga berhenti melapor ketika laporan tidak ditanggapi. Gamifikasi saja tidak menyelamatkan retensi. Loop yang sehat adalah *lapor → ada hasil → puas → lapor lagi*.
+**Pelajaran dari platform sejenis (LAPOR!, Qlue, FixMyStreet, SeeClickFix):** warga berhenti melapor ketika laporan tidak ditanggapi. Loop yang sehat adalah *lapor → konfirmasi komunitas → tindak lanjut & bukti selesai → pantau progres*.
 
 ## 3. Tujuan dan Non-Tujuan
 
@@ -34,329 +33,173 @@
 
 | # | Tujuan | Ukuran |
 | --- | --- | --- |
-| T1 | Membuat pelaporan kondisi kampus cepat dan mudah | Waktu membuat laporan < 60 detik |
-| T2 | Membuat laporan berujung perbaikan | ≥25% masalah selesai dalam 30 hari |
-| T3 | Memberi data rapi dan bebas duplikat bagi pengelola | Duplikasi < 15% |
-| T4 | Meningkatkan kesiapsiagaan bencana kampus | Peta evakuasi lengkap; check-in drill ≥50% dalam 5 menit |
-| T5 | Membangun kebiasaan pakai | Retensi minggu-4 ≥20% |
+| T1 | Membuat pelaporan kondisi kampus cepat dan mudah | Alur 2 tahap cepat (Live Camera → Komposer) selesai < 60 detik |
+| T2 | Membuat laporan berujung perbaikan transparan | ≥25% masalah selesai dalam 30 hari dengan bukti foto `resolution` |
+| T3 | Memberi data rapi dan minim duplikat bagi pengelola | Radius deteksi duplikat 10 m (`Haversine`) + penggabungan multi-foto |
+| T4 | Memetakan batas kampus dan aset keselamatan | Poligon & landmark UMM Kampus III, II, dan I selaras OpenStreetMap |
+| T5 | Menjaga keandalan offline & performa 60 FPS | Draf offline di Scoped Storage & render UI patuh *16-Millisecond Mandate* |
 
-### Non-Tujuan (di luar lingkup versi ini)
+### Non-Tujuan (di luar lingkup v1)
 
-- Bukan peringatan dini resmi dan bukan pengganti BMKG/BPBD. MAMORI hanya menyediakan **peringatan dini berbasis komunitas yang belum diverifikasi resmi**; keputusan resmi tetap milik BMKG/BPBD.
-- Bukan media sosial umum: tidak ada fitur hiburan, pesan pribadi, atau konten di luar pelaporan.
-- Tidak menjamin laporan ditindaklanjuti; produk menyediakan jalur dan transparansi, bukan jaminan.
-- Tidak mencakup area di luar satu kampus pilot pada v1.
-- Tidak ada iklan pada tahap awal.
+- Bukan peringatan dini resmi dan bukan pengganti BMKG/BPBD.
+- Bukan media sosial umum: tidak ada pesan pribadi, komentar bebas tanpa konteks laporan, atau konten hiburan.
+- Tidak menjamin laporan pasti ditindaklanjuti secara fisik; aplikasi menyediakan jalur transparansi, eskalasi, dan verifikasi komunitas.
+- Tidak menggunakan galeri lama untuk laporan baru demi menjaga keaslian bukti lapangan.
+- Tidak ada iklan dan tidak ada gamifikasi XP/leaderboard yang mendorong pengguna mendekati bahaya pada v1.
 
 ## 4. Pengguna dan Persona
 
 | Peran | Kebutuhan utama | Perilaku di aplikasi |
 | --- | --- | --- |
-| **Mahasiswa** (pengguna utama) | Melapor cepat, melihat hasilnya, merasa kampus responsif | Membuat laporan, konfirmasi "masih ada", memantau status |
-| **Dosen dan tenaga kependidikan** | Melapor masalah di ruang kerja dan kelas | Sama seperti mahasiswa |
-| **Pengelola (sarpras/K3)** | Daftar laporan terverifikasi, terprioritas, tanpa duplikat | Memakai antrean prioritas di aplikasi (dasbor web menyusul), mengubah status, mengunggah bukti perbaikan |
-| **Tim siaga bencana / floor warden** | Mengetahui kondisi jalur evakuasi dan siapa yang aman | Memantau peta risiko, menjalankan drill, melihat check-in |
-| **Admin dan moderator** | Menjaga kualitas dan keamanan konten | Memoderasi laporan, mengelola pengguna dan kategori |
+| **Tamu (Guest / Belum Login)** | Menjelajah feed, melihat peta kampus, dan menyimpan draf saat darurat/offline | Membaca feed & peta, menyimpan draf offline; diminta login (*Deferred Auth*) saat publikasi atau voting |
+| **Mahasiswa / Pelapor Terautentikasi** | Melapor cepat dengan kamera langsung, memantau progres hingga selesai | Membuat laporan multi-foto, konfirmasi "Masih ada" (`still_there`), dan vote/bukti penyelesaian (`resolved`) |
+| **Dosen dan Tenaga Kependidikan** | Melapor masalah fasilitas di ruang kerja dan area fakultas | Sama seperti mahasiswa dengan akses akun kampus |
+| **Staf Sarpras / Pengelola & Admin** | Melihat antrean laporan, memverifikasi, mengubah status, dan mengelola pengaturan | Memperbarui status (`terverifikasi`, `diteruskan`, `dikerjakan`, `selesai`, `ditolak`), mengunggah foto penyelesaian, dan mengakses Panel Admin (`app/settings.tsx`) |
 
-**Persona utama:** *Rani, mahasiswa semester 5.* Melihat lampu tangga darurat gedung B mati sudah dua minggu. Ingin melapor tanpa ribet dan tahu apakah ada yang menanganinya.
+**Persona utama:** *Rani, mahasiswa semester 5 UMM Kampus III.* Melihat lampu tangga darurat GKB mati atau drainase meluap. Ingin memotret langsung di tempat, tidak membuat laporan ganda jika sudah ada yang melapor, dan melihat progres hingga selesai di tab Aktivitas.
 
 ## 5. Prinsip Produk
 
-1. **Hasil di atas poin.** Penyelesaian masalah adalah hadiah utama, bukan XP.
-2. **Aksi di atas scroll.** Interaksi dirancang untuk menyelesaikan masalah, bukan menghabiskan waktu.
-3. **Satu tap bila bisa.** Konfirmasi, check-in, dan bantuan harus bisa dilakukan tanpa mengetik.
-4. **Offline-first untuk fitur darurat.**
-5. **Kampus adalah mitra, bukan penonton.** Tanpa pihak yang menindaklanjuti, produk gagal.
-6. **Keselamatan di atas keterlibatan.** Tidak ada insentif yang mendorong orang mendekati bahaya.
-7. **Jujur tentang batas.** Selalu beri label sumber dan status verifikasi.
+1. **Hasil di atas poin.** Penyelesaian masalah nyata lebih utama daripada poin/XP; tidak ada gamifikasi yang memicu laporan palsu atau mendekati bahaya.
+2. **Aksi di atas scroll.** Alur lapor 2 tahap (Kamera → Komposer) dan satu tap konfirmasi/penyelesaian.
+3. **Clean Monochrome Editorial.** Antarmuka bersih (Instagram x Quora, tipografi `Manrope`, Light & Dark mode) tanpa polusi warna berlebih.
+4. **Offline-first & Scoped Storage.** Draf laporan dan antrean foto tersimpan aman di sandbox aplikasi untuk kondisi sinyal lemah/terputus.
+5. **Deferred Authentication.** Pengguna dapat menjelajah dan menyimpan draf offline sebelum masuk; login (`expo-secure-store` + Campus Auth Gate) diminta saat aksi tulis publik.
+6. **Jujur tentang batas.** Selalu tampilkan status verifikasi dan sumber data.
+7. **Performa & Nol Kebocoran Memori.** Kepatuhan *16-Millisecond Mandate* (60 FPS) dan pembersihan subscription GPS/RxJS/animasi secara ketat.
 
-## 6. Lingkup MVP dan Prioritas
+## 6. Lingkup MVP (v1) dan Pengembangan Lanjutan
 
 | Prioritas | Fitur |
 | --- | --- |
-| **P0** (wajib; 7 minggu) | Lapor dengan foto kamera langsung + watermark koordinat dan waktu + GPS + kategori (termasuk "risiko bencana"); peta interaktif dengan filter reaktif (RxJS debounce) dan deteksi duplikat 25 m (Haversine sisi klien); konfirmasi satu tap "masih ada"; timeline status + notifikasi ke pelapor; geofencing area rawan bencana dengan notifikasi masuk radius; peta statis titik kumpul dan jalur evakuasi; login dan profil dasar; moderasi dasar |
-| **P1** | Check-in "Saya Aman"; tombol "Butuh Bantuan" yang diarahkan ke kontak resmi; peta offline; pengumuman resmi kampus; XP berbasis hasil; reputasi pelapor; leaderboard per area; galeri sebelum/sesudah |
-| **Pengembangan lanjutan** (di luar 7 minggu) | Dasbor web pengelola; moderasi penuh; laporan PDF mingguan; ekspor CSV; Mode Darurat penuh; penilaian kerusakan pasca-kejadian; komentar publik; feed berurutan kedekatan dan urgensi; integrasi data BMKG/InaRISK; simulasi evakuasi bergamifikasi; ekspansi ke kampus lain |
+| **P0 — Terimplementasi (v1, Milestone 1–5)** | Live Camera (`expo-camera`) dengan zoom/flash & overlay GPS real-time + multi-foto hingga 5 foto; Komposer 1 halaman (6 kategori, 3 keparahan, simpan draf offline / bagikan); Offline-first Scoped Storage (`expo-file-system`) & state machine TUS upload (batas foto 10 MB, chunk 6 MB); `expo-secure-store` + Deferred Auth (`AuthSheet`) + Campus Auth Gate & OAuth callback; Peta LBS interaktif (`react-native-maps` native + Leaflet Web) dengan poligon & landmark UMM Kampus III, II, I (selaras OSM) serta Ray-Casting geofence batas kampus; Deteksi duplikat Haversine radius **10 m** dengan opsi gabung foto bukti; Feed full-bleed dengan filter/pencarian reaktif **RxJS** (`debounceTime`, `distinctUntilChanged`, `switchMap`); Konfirmasi "Masih ada" (`still_there`), crowd resolution vote (`resolved`), & unggah foto bukti `resolution`; Timeline status & progress bar di tab Aktivitas (`my-reports.tsx`); Profil gaya Instagram (bio, statistik, grid foto di `profile.tsx`, `profile/edit.tsx`, `user/[id].tsx`) & Pengaturan/Admin (`app/settings.tsx`); Sinkronisasi Supabase 3NF (8 tabel + `incidents_feed_view` + Realtime WebSocket) & Zustand UDF Store |
+| **P1 — Rilis Akhir Akademik (Milestone 6–7)** | Uji integrasi komponen UI & alur E2E pelaporan-sinkronisasi; Konfigurasi `eas.json` & `npx expo-doctor`; Build **Standalone Android APK** via Expo EAS Build & uji perangkat fisik; Finalisasi laporan akhir (Bab I–V), `README.md`, dan demo langsung |
+| **Pengembangan Lanjutan (Pasca-v1 / Roadmap)** | Blur wajah & plat nomor otomatis di foto; Penanaman watermark koordinat-waktu ke bitmap piksel foto; Push notification (FCM/Expo Push) perubahan status & notifikasi masuk zona rawan bencana; Check-in "Saya Aman" & tombol darurat "Butuh Bantuan" penuh; Mode Darurat & data jalur evakuasi/APAR/P3K detail; Dasbor web pengelola (ekspor CSV/PDF); Integrasi BMKG/InaRISK; Gamifikasi berbasis hasil (XP/reputasi/leaderboard) |
 
-### 6.1 Pemetaan Milestone (Pertemuan 9–15)
+### 6.1 Pemetaan Milestone Aktual (Pertemuan 9–15)
 
-| Pertemuan | Milestone | Fitur PRD yang dikerjakan |
+| Pertemuan | Milestone | Status & Implementasi Aktual |
 | --- | --- | --- |
-| 9 | Peta, `useLocationTracking`, Haversine | F-10, F-11, F-12; penanda kustom per kategori |
-| 10 | Secure store, file system, izin runtime | F-01–F-06 (kamera, GPS, watermark, draf), login |
-| 11 | RxJS, realtime, offline fallback | Filter reaktif (F-17), F-20–F-21, F-30–F-32 (status dan notifikasi) |
-| 12 | UI dan animasi | Skeleton loader, safe area, mikro-interaksi |
-| 13 | Audit dan profiling | Cleanup subscription lokasi, `React.memo` pada marker peta |
-| 14 | Test dan APK | Unit test Haversine, deteksi duplikat, store Zustand |
-| 15 | Integrasi, laporan AIK, demo | Bab I dan II dari PRD; Bab IV dari bagian 11 (Amanah) |
+| 9 (M1) | Inisialisasi LBS, Haversine, & Peta Awal | **Selesai** — Init Expo + Supabase, `useLocationTracking`, Haversine, CI GitHub Actions, UI peta Pertemuan 9 |
+| 10 (M2) | Secure Store, Scoped Storage, JIT, & Geofencing UMM | **Selesai** — `expo-secure-store` + `AuthSheet`, draf offline `expo-file-system` + TUS, JIT permission + `CameraView`, poligon UMM III/II/I, radius duplikat 10 m, UI Clean Monochrome |
+| 11 (M3) | Zustand UDF, RxJS Pipeline, & Supabase Realtime | **Selesai** — Store Zustand UDF, RxJS `debounceTime`/`switchMap`, `incidents_feed_view` + Realtime WebSocket, align poligon OSM, Light/Dark theme |
+| 12 (M4) | Responsive Layout, Reanimated v4, & Auth Gate | **Selesai** — `useResponsiveLayout`, `SkeletonLoader` opacity-pulse, `Manrope`, floating navbar, Campus Auth Gate & OAuth callback |
+| 13 (M5) | Audit Arsitektur, 16ms Mandate, 3NF, Multi-Foto, & Profil | **Selesai** — Refaktor modular hooks/komponen, ESLint 0 error/warning, Zero Memory Leak (`createLocationTrackingSession`, `AbortController`), 60 FPS (`React.memo` O(1), jitter quantization), skema 3NF 8 tabel, multi-foto, crowd resolution vote, profil grid & `settings.tsx` |
+| 14 (M6) | Pengujian UI/E2E & Standalone Android APK | **Berikutnya** — Tes integrasi/E2E, `eas.json` + `npx expo-doctor`, EAS Build APK & uji perangkat fisik |
+| 15 (M7) | Integrasi Akhir, Dokumentasi, & Live Demo | **Berikutnya** — Merge ke `dev`/`main`, finalisasi `README.md`, laporan akhir Bab I–V, presentasi demo |
 
 ## 7. Kebutuhan Fungsional
 
-### 7.1 Pelaporan (P0)
+### 7.1 Pelaporan & Kamera Langsung (P0)
 
-| ID | Kebutuhan |
-| --- | --- |
-| F-01 | Pengguna dapat membuat laporan dengan foto yang diambil langsung dari kamera (galeri tidak diizinkan untuk laporan baru). |
-| F-02 | Sistem otomatis mengambil koordinat GPS dan stempel waktu saat foto diambil. |
-| F-03 | Pengguna memilih kategori: Fasilitas, Kebersihan, Drainase/Banjir, Pohon/Lingkungan, Listrik/Penerangan, **Risiko Bencana**, Lainnya. |
-| F-04 | Pengguna dapat menambahkan deskripsi singkat (opsional, maksimal 280 karakter). |
-| F-05 | Pengguna dapat menandai tingkat keparahan (Rendah, Sedang, Tinggi) dan apakah masalah menghalangi jalur evakuasi. |
-| F-06 | Alur lapor selesai dalam maksimal 4 langkah. Draf dan foto disimpan di `documentDirectory` (`expo-file-system`) agar bisa dilanjutkan tanpa sinyal. |
-| F-07 | Sistem memblur otomatis wajah dan plat nomor pada foto sebelum ditampilkan publik. |
-| F-08 | Sistem menolak laporan dengan indikasi lokasi palsu (mock location) atau lokasi di luar area kampus pilot. |
-| F-09 | Setiap foto laporan diberi watermark koordinat dan waktu pengambilan yang ditanam saat foto diambil, sehingga bukti tidak bisa diubah setelahnya. |
-
-### 7.2 Peta dan Deteksi Duplikat (P0)
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-10 | Peta interaktif menampilkan Incident berdasarkan lokasi, kategori, status, dan keparahan. |
-| F-11 | Saat laporan baru dibuat, sistem mencari Incident aktif dalam radius 25 m dengan kategori yang sama. Perhitungan memakai **Haversine di sisi klien**; PostGIS tidak diperlukan pada v1. |
-| F-12 | Jika ada kandidat, pengguna ditanya: "Apakah ini masalah yang sama?" dengan opsi gabung sebagai bukti tambahan atau buat Incident baru. |
-| F-13 | Laporan yang digabung dihitung sebagai Report tambahan pada Incident yang sama, bukan Incident baru. |
-| F-14 | Sistem membedakan Report yang membawa informasi baru (foto baru, perubahan kondisi) dari duplikat tanpa informasi tambahan; duplikat tanpa informasi baru tidak mendapat poin. |
-| F-15 | Moderator dapat menggabung atau memisahkan Incident secara manual. |
-| F-16 | Geofencing area rawan bencana: aplikasi menyimpan zona risiko (poligon) dan mengirim notifikasi saat pengguna masuk radius zona. |
-| F-17 | Filter peta (kategori, status, keparahan) dan pencarian kandidat duplikat memakai **RxJS debounce**, sehingga permintaan tidak dibanjiri saat pengguna mengetik atau menggeser peta. |
-
-### 7.3 Konfirmasi dan Verifikasi (P0)
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-20 | Pengguna lain dapat menekan "Masih ada di sini" satu tap pada Incident; ini menjadi sinyal prioritas. |
-| F-21 | Konfirmasi hanya sah jika pengguna berada dalam radius wajar dari lokasi (verifikasi GPS) atau melampirkan bukti baru. |
-| F-22 | Incident berstatus *Terverifikasi* ketika memenuhi aturan: ≥N konfirmasi dari pengguna berbeda, atau diverifikasi moderator/pengelola. |
-| F-23 | Setiap Incident menampilkan label sumber verifikasi (komunitas atau resmi). |
-
-### 7.4 Status dan Notifikasi (P0)
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-30 | Alur status publik: **Dilaporkan → Terverifikasi → Diteruskan → Dikerjakan → Selesai** (plus *Ditolak* dengan alasan). |
-| F-31 | Setiap perubahan status dicatat di timeline publik beserta waktu dan pihak yang mengubah. |
-| F-32 | Pelapor dan pengonfirmasi mendapat notifikasi push pada setiap perubahan status. |
-| F-33 | Incident menampilkan penghitung "hari tanpa respons" sejak status Terverifikasi. |
-| F-34 | Pengelola dapat mengunggah foto "sesudah" saat menandai Selesai; pelapor dapat menyetujui atau membuka kembali (*reopen*). |
-
-### 7.5 Dasbor Mitra Pengelola (Pengembangan Lanjutan)
-
-> Tidak ada di spesifikasi tugas dan tidak masuk 7 minggu. Pada v1, tindak lanjut status dilakukan lewat aksi moderator/pengelola di aplikasi. Dasbor web dibangun setelah pilot.
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-40 | Akses berbasis peran untuk pengelola (sarpras, K3). |
-| F-41 | Daftar Incident terverifikasi dengan filter kategori, area, keparahan, dan umur. |
-| F-42 | Peta dan tabel yang dapat diurutkan berdasarkan prioritas (keparahan, jumlah konfirmasi, hambatan evakuasi). |
-| F-43 | Aksi cepat: ubah status, tugaskan ke unit, tambahkan catatan, unggah bukti. |
-| F-44 | Laporan mingguan otomatis "10 masalah teratas" lewat email atau PDF. |
-| F-45 | Ekspor data (CSV) untuk keperluan internal kampus. |
-
-### 7.6 Kesiapsiagaan (P0 data statis, P1 interaktif)
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-50 | Peta statis: titik kumpul, jalur evakuasi, APAR, P3K, AED, tangga darurat. (P0) |
-| F-51 | Kategori "Risiko Bencana" untuk bahaya laten: retakan dinding, pohon lapuk, jalur evakuasi terhalang, lampu darurat mati. (P0) |
-| F-52 | Mode musiman yang menonjolkan risiko relevan (misalnya banjir dan drainase saat musim hujan). (P1) |
-| F-53 | Modul edukasi singkat per ancaman utama kampus (apa yang dilakukan saat gempa/kebakaran di gedung ini). (P1) |
-| F-54 | Pendaftaran peran relawan dan floor warden; pendataan kebutuhan khusus evakuasi bersifat opsional dengan persetujuan eksplisit. (P1) |
-
-### 7.7 Mode Darurat (Pengembangan Lanjutan; inti check-in tetap P1)
-
-> Orkestrasi penuh (F-60, F-63, F-64, F-65, F-66) adalah pengembangan lanjutan. Yang tetap P1 hanya check-in **"Saya Aman"** dan tombol **"Butuh Bantuan"** (F-61, F-62).
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-60 | Mode Darurat dapat diaktifkan oleh admin kampus atau manual oleh pengguna; antarmuka disederhanakan. |
-| F-61 | **"Saya Aman"**: check-in satu tap dengan antrean offline, terkirim otomatis saat sinyal kembali. |
-| F-62 | **"Butuh Bantuan"**: kirim lokasi GPS dan kategori cepat (terjebak, cedera, butuh evakuasi), serta tampilkan tombol panggil ke kontak resmi (112, BPBD, Basarnas, satpam kampus). |
-| F-63 | Peta titik kumpul dan jalur evakuasi tersimpan offline. |
-| F-64 | Pengumuman resmi satu arah dari tim kampus. |
-| F-65 | Saat Mode Darurat aktif: komentar, XP, dan leaderboard dimatikan; laporan tidak terverifikasi tidak tampil sebagai fakta di feed publik. |
-| F-66 | Pasca-kejadian: penilaian kerusakan cepat, status gedung (aman / perlu inspeksi / dilarang dimasuki), pendataan kebutuhan (posko, logistik, relawan). |
-
-### 7.8 Gamifikasi (P1)
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-70 | XP terbesar diberikan saat laporan **terverifikasi dan terselesaikan**, bukan saat diunggah. |
-| F-71 | XP tambahan untuk konfirmasi yang berguna, bukti baru, dan foto sebelum/sesudah. |
-| F-72 | Laporan duplikat tanpa informasi baru tidak mendapat XP. |
-| F-73 | Skor reputasi pelapor: riwayat valid menaikkan bobot; riwayat salah/iseng menurunkan. |
-| F-74 | Kuota XP harian untuk mencegah farming. |
-| F-75 | Leaderboard per area (gedung/fakultas). |
-| F-76 | Hadiah lokal: SKPI/sertifikat kegiatan, voucher kantin, merchandise (bergantung kesepakatan mitra). |
-| F-77 | **Tidak ada** bonus penemuan pertama pada kategori bencana atau area berbahaya. |
-
-### 7.9 Moderasi dan Admin (P0 dasar; moderasi penuh = pengembangan lanjutan)
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-80 | Pelaporan konten (*flag*) oleh pengguna. |
-| F-81 | Antrean moderasi untuk laporan yang ditandai atau terdeteksi otomatis. |
-| F-82 | Moderator dapat menyembunyikan, menggabung, menolak (dengan alasan), dan memblokir pengguna. |
-| F-83 | Log audit semua tindakan moderator dan pengelola. |
-
-### 7.10 Penyimpanan Klien dan Keamanan (P0)
-
-| ID | Kebutuhan |
-| --- | --- |
-| F-90 | **Scoped Storage / Document Vault:** foto laporan dan draf disimpan di `documentDirectory` (`expo-file-system`), bukan di folder publik. |
-| F-91 | Token login dan kredensial disimpan di `expo-secure-store`, tidak pernah di AsyncStorage biasa. |
-| F-92 | Izin kamera dan lokasi diminta saat dibutuhkan (just-in-time) dengan alasan yang jelas, bukan sekaligus saat aplikasi dibuka. |
-
-## 8. Model Data Inti
-
-Satu **Incident** dapat memiliki banyak **Report** dari pengguna berbeda.
-
-| Entitas | Deskripsi | Atribut utama |
+| ID | Kebutuhan | Status v1 |
 | --- | --- | --- |
-| **User** | Pengguna aplikasi | id, nama, email, reputasi, XP, status akun |
-| **UserRole** | Peran pengguna (many-to-many, F-54) | user\_id, peran, primary, diberikan\_oleh, diberikan\_pada |
-| **Incident** | Satu masalah nyata pada satu lokasi | id, kategori, lokasi (titik), keparahan, status, hambatan\_evakuasi, dibuat\_pada, selesai\_pada |
-| **Report** | Bukti atau kontribusi pengguna terhadap Incident | id, incident\_id, user\_id, jenis (awal/konfirmasi/bukti-baru/pembaruan), foto, lokasi, waktu, deskripsi, membawa\_info\_baru, jarak\_ke\_lokasi |
-| **StatusEvent** | Riwayat perubahan status | id, incident\_id, status, oleh, catatan, waktu |
-| **RiskZone** | Zona rawan bencana untuk geofencing (F-16) | id, nama, jenis ancaman, tingkat risiko, poligon, diperbarui\_pada |
-| **Announcement** | Pengumuman resmi satu arah dari kampus | id, event\_id, judul, isi, oleh, waktu |
-| **SafetyCheckin** | Check-in "Saya Aman" | id, user\_id, event\_id, waktu, lokasi (opsional) |
-| **AssemblyPoint / EvacRoute / SafetyAsset** | Data statis kesiapsiagaan | id, nama, geometri, tipe, status kondisi |
-| **EmergencyEvent** | Kejadian darurat atau drill | id, jenis, mulai, selesai, ditetapkan\_oleh |
-| **XPLedger** | Catatan poin | id, user\_id, sumber, jumlah, waktu |
+| F-01 | Pengambilan foto bukti langsung dari kamera (`expo-camera` `CameraView`) tanpa akses galeri untuk menjaga keaslian bukti lapangan. | Terimplementasi |
+| F-02 | Sistem mengambil koordinat GPS dan stempel waktu otomatis saat pelapor membuka kamera/komposer, termasuk opsi simulasi koordinat UMM untuk pengujian. | Terimplementasi |
+| F-03 | Pengguna memilih kategori komposer: `bencana` (Risiko Bencana), `listrik` (Listrik/Penerangan), `drainase` (Drainase/Banjir), `pohon` (Pohon/Lingkungan), `fasilitas` (Fasilitas), `kebersihan` (Kebersihan). | Terimplementasi |
+| F-04 | Pengguna mengisi judul ringkas dan deskripsi masalah pada komposer satu halaman. | Terimplementasi |
+| F-05 | Pengguna menandai tingkat keparahan (`rendah`, `sedang`, `tinggi`) dan mengunggah hingga 5 foto bukti dalam satu laporan. | Terimplementasi |
+| F-06 | Alur lapor disederhanakan menjadi 2 tahap cepat (Live Camera → Komposer). Draf dan foto disimpan offline di `documentDirectory` (`expo-file-system`). | Terimplementasi |
+| F-07 | Blur otomatis wajah dan plat nomor pada foto sebelum tampil publik. | Pengembangan Lanjutan |
+| F-08 | Sistem memvalidasi posisi pelapor berada di dalam poligon area UMM (Kampus III, II, atau I) dengan algoritma Ray-Casting (`isPointInsidePolygon`). | Terimplementasi |
+| F-09 | UI menampilkan overlay tag GPS & waktu real-time; koordinat dan waktu tercatat pada metadata laporan serta foto bukti. Penanaman watermark permanen ke bitmap piksel foto masuk pengembangan lanjutan. | Sebagian (Metadata & Overlay UI) |
 
-**Catatan teknis usulan:**
+### 7.2 Peta LBS, Geofencing Kampus, & Deteksi Duplikat (P0)
 
-- **Deteksi duplikat 25 m dan geofencing dihitung di sisi klien dengan Haversine** (`utils/haversine.ts`). PostGIS tidak diperlukan pada v1; cukup simpan koordinat sebagai `double precision`/`geometry(Point,4326)`.
-- **Backend: satu layanan terkelola** (Supabase atau Firebase Realtime), tanpa server sendiri. Pilih salah satu, bukan keduanya.
-- **Konfirmasi "masih ada" disimpan sebagai `Report` berjenis `konfirmasi`**, bukan tabel terpisah, agar tidak ada data ganda.
-- **Penyimpanan klien:** foto dan draf di `documentDirectory`; token di `expo-secure-store` (F-90, F-91).
+| ID | Kebutuhan | Status v1 |
+| --- | --- | --- |
+| F-10 | Peta interaktif (`react-native-maps` native, Leaflet Web) menampilkan marker insiden berdasarkan lokasi, kategori, status, dan keparahan, serta landmark/titik kumpul UMM. | Terimplementasi |
+| F-11 | Saat laporan baru dibuat, sistem mencari Incident aktif dalam **radius 10 meter** dengan kategori yang sama menggunakan **Haversine di sisi klien** (`geo.actions.ts`). | Terimplementasi |
+| F-12 | Jika ada kandidat duplikat, modal konfirmasi menawarkan pengguna untuk menggabungkan foto bukti tambahan ke Incident yang sudah ada atau membuat Incident baru. | Terimplementasi |
+| F-13 | Foto bukti tambahan yang digabung masuk ke `incident_photos` pada Incident yang sama tanpa menggandakan entri Incident. | Terimplementasi |
+| F-14 | Deteksi kandidat duplikat dan filter feed/peta (pencarian teks, kategori, status, keparahan, urutkan) menggunakan **RxJS Pipeline** (`debounceTime`, `distinctUntilChanged`, `switchMap`). | Terimplementasi |
+| F-15 | Pemisahan/penggabungan Incident manual serta moderasi status oleh Admin/Pengelola melalui halaman `app/settings.tsx` dan detail insiden. | Terimplementasi (Dasar) |
+| F-16 | Notifikasi push otomatis saat pengguna memasuki poligon zona rawan bencana. | Pengembangan Lanjutan |
+
+### 7.3 Konfirmasi, Crowd Resolution, & Status (P0)
+
+| ID | Kebutuhan | Status v1 |
+| --- | --- | --- |
+| F-20 | Pengguna terautentikasi dapat memberi konfirmasi satu tap "Masih ada" (`still_there`) pada Incident sebagai sinyal prioritas. | Terimplementasi |
+| F-21 | Pengguna maupun staf/admin dapat mengirimkan suara penyelesaian (`resolved`) dan mengunggah foto bukti selesai (`photo_type = 'resolution'`), dengan ambang verifikasi/selesai terpusat di `incidents_feed_view` dan `app_settings`. | Terimplementasi |
+| F-30 | Alur status publik: `dilaporkan` → `terverifikasi` → `diteruskan` → `dikerjakan` → `selesai` (serta `ditolak`). | Terimplementasi |
+| F-31 | Setiap perubahan status dicatat di `status_events` beserta waktu dan pelaku perubahan, dan tampil real-time di feed serta progress bar tab Aktivitas (`my-reports.tsx`). | Terimplementasi |
+| F-32 | Notifikasi push perangkat untuk setiap perubahan status. | Pengembangan Lanjutan |
+
+### 7.4 Profil, Pengaturan, Keamanan Klien, & Offline (P0)
+
+| ID | Kebutuhan | Status v1 |
+| --- | --- | --- |
+| F-90 | **Scoped Storage:** foto bukti dan draf offline disimpan di `documentDirectory` (`expo-file-system`), bukan di galeri publik, dengan batas ukuran foto 10 MB dan chunk upload 6 MB (TUS state machine). | Terimplementasi |
+| F-91 | Token sesi autentikasi disimpan terenkripsi di `expo-secure-store` dengan sanitasi kunci, bukan di AsyncStorage biasa. | Terimplementasi |
+| F-92 | Izin kamera dan lokasi diminta **Just-In-Time (JIT)** dengan penjelasan (*rationale*) yang jelas. | Terimplementasi |
+| F-93 | Profil pengguna bergaya grid Instagram (`profile.tsx`, `profile/edit.tsx`, `user/[id].tsx`) dan halaman Pengaturan (`app/settings.tsx`) untuk Tema (Light/Dark), Simulasi Offline, Izin Perangkat, dan Panel Admin. | Terimplementasi |
+
+### 7.5 Fitur Pengembangan Lanjutan (P1 / Pasca-v1)
+
+- **Kesiapsiagaan & Mode Darurat Penuh (F-50, F-60–F-66):** check-in "Saya Aman" antrean offline, tombol "Butuh Bantuan" ke kontak resmi (112, BPBD, Basarnas, Satpam UMM), pengumuman resmi satu arah, peta jalur evakuasi/APAR/P3K/AED offline, dan penilaian kerusakan pasca-kejadian.
+- **Dasbor Web Mitra Pengelola (F-40–F-45):** dasbor web khusus Sarpras/K3, ekspor CSV, dan laporan mingguan otomatis PDF.
+- **Gamifikasi Berbasis Hasil (F-70–F-77):** XP setelah laporan terverifikasi dan terselesaikan, reputasi pelapor, kuota harian, dan leaderboard per area tanpa bonus area berbahaya.
+- **Privasi Lanjutan (F-07):** blur wajah & plat nomor otomatis di sisi klien/server.
+
+## 8. Arsitektur & Model Data Inti (Implementasi Aktual)
+
+### 8.1 Arsitektur Aplikasi Mobile
+
+- **Framework & Navigasi:** Expo SDK 58 (`React Native 0.88`, `React 19`), **Expo Router** dengan 5 tab utama (`index.tsx` Feed, `map.tsx` Peta LBS, `report.tsx` Kamera/Komposer, `my-reports.tsx` Aktivitas/Draf, `profile.tsx` Profil) + rute stack `app/settings.tsx`, `app/profile/edit.tsx`, `app/user/[id].tsx`, dan grup `(auth)`.
+- **State Management:** **Zustand (UDF Store)** dengan precision selectors; orkestrasi controller dipisahkan ke custom hooks (`useIncidentFeedController`, `useCampusDetection`, `useDuplicateDetection`, `useReportSubmission`, `useLocationTracking`, `useConnectivityAndSync`, `useAuth`).
+- **Stream & Performa:** **RxJS** (`debounceTime`, `distinctUntilChanged`, `switchMap`) untuk pencarian/filter dan duplikat; `React.memo` dengan komparator O(1), `quantizeCampusDistanceMeters`, `FEED_FLATLIST_PERF_CONFIG`, serta `react-native-reanimated` v4.
+
+### 8.2 Skema Basis Data 3NF Supabase (8 Tabel + 1 View)
+
+Backend tunggal menggunakan **Supabase** (PostgreSQL, Auth, Storage, Realtime WebSocket) dengan skema 3NF pada migrasi `20261208143000_simplify_3nf_schema.sql`:
+
+| Entitas (Tabel / View) | Fungsi Utama |
+| --- | --- |
+| `profiles` | Data profil pengguna (nama, avatar, bio, program studi/unit) |
+| `roles` | Daftar peran sistem (`student`, `staff`, `admin`, dll.) |
+| `user_roles` | Pemetaan peran pengguna (many-to-many) |
+| `app_settings` | Konfigurasi terpusat aplikasi (termasuk ambang batas verifikasi & crowd resolution) |
+| `incidents` | Data inti laporan insiden (kategori, keparahan, status, koordinat, `campus_id`, pelapor) |
+| `incident_photos` | Foto bukti multi-upload (`photo_type`: `evidence` atau `resolution`) per insiden |
+| `incident_confirmations` | Catatan suara/dukungan pengguna (`still_there` dan `resolved`) per insiden |
+| `status_events` | Log kronologis perubahan status insiden beserta pelaku dan catatan |
+| `incidents_feed_view` (View) | Agregasi siap-tampil untuk feed, peta, jumlah suara, foto bukti, dan progres status |
 
 ## 9. Alur Pengguna Utama
 
-**A. Melapor masalah harian**
+**A. Melapor masalah harian (Online atau Offline)**
+1. Buka aplikasi → tab Kamera/Lapor (`report.tsx`) → beri izin kamera & lokasi JIT bila belum aktif.
+2. Ambil hingga 5 foto langsung dari `CameraView`; sistem mendeteksi koordinat GPS dan mengecek batas poligon UMM III/II/I.
+3. Lanjut ke komposer satu halaman: isi judul, deskripsi, kategori, dan tingkat keparahan.
+4. Jika online dan ada insiden serupa dalam radius 10 m, modal menawarkan gabung foto bukti ke insiden yang ada atau buat insiden baru.
+5. Pengguna dapat memilih **Simpan Draf** (offline di Scoped Storage) atau **Bagikan Laporan** (meminta login via `AuthSheet` jika masih tamu).
 
-1. Buka aplikasi → tekan Lapor.
-2. Ambil foto langsung; GPS dan waktu terisi otomatis.
-3. Pilih kategori dan keparahan; tambahkan deskripsi bila perlu.
-4. Sistem menampilkan kandidat duplikat di sekitar → pengguna gabung atau buat baru.
-5. Kirim → status *Dilaporkan* → pelapor mendapat notifikasi setiap perubahan status.
-
-**B. Pengelola menindaklanjuti**
-
-1. Dasbor menampilkan antrean terverifikasi berdasarkan prioritas.
-2. Pengelola menandai *Diteruskan* atau *Dikerjakan*, menugaskan unit.
-3. Setelah selesai, mengunggah foto "sesudah" dan menandai *Selesai*.
-4. Pelapor menerima notifikasi dan dapat menyetujui atau membuka kembali.
-
-**C. Saat darurat atau drill (Mode Darurat penuh = pengembangan lanjutan; check-in = P1)**
-
-1. Admin mengaktifkan Mode Darurat → notifikasi masuk dan antarmuka berubah sederhana.
-2. Pengguna menekan "Saya Aman" (offline dulu, terkirim saat sinyal ada).
-3. Yang butuh bantuan menekan "Butuh Bantuan" → lokasi terkirim dan tombol kontak resmi tampil.
-4. Tim siaga memantau jumlah aman dan area yang belum terhitung.
-5. Pasca-kejadian: penilaian kerusakan dan pelacakan pemulihan.
+**B. Konfirmasi, Crowd Resolution, & Tindak Lanjut**
+1. Di Feed atau Peta LBS, pengguna melihat laporan sekitar dan menekan **"Masih ada"** (`still_there`) untuk memperkuat prioritas.
+2. Ketika masalah sudah ditangani, pengguna atau staf/admin dapat mengirim suara **Selesai** (`resolved`) beserta foto bukti `resolution`.
+3. Staf/Admin juga dapat mengubah status melalui alur detail insiden atau Panel Admin di `app/settings.tsx`.
+4. Pelapor memantau status dan progress bar secara real-time di tab **Aktivitas** (`my-reports.tsx`).
 
 ## 10. Kebutuhan Non-Fungsional
 
 | Aspek | Target |
 | --- | --- |
-| **Kinerja** | Peta dan feed termuat < 3 detik pada jaringan 4G; unggah foto dikompresi otomatis |
-| **Ketersediaan** | 99,5% pada jam kampus; fitur darurat tidak bergantung pada satu jalur |
-| **Offline** | Draf laporan, peta evakuasi, dan check-in dapat dipakai tanpa sinyal |
-| **Skalabilitas** | Mendukung minimal 5.000 pengguna per kampus pada pilot |
-| **Keamanan** | Enkripsi saat transit dan tersimpan; akses berbasis peran; log audit |
-| **Aksesibilitas** | Kontras tinggi, ukuran tombol besar pada Mode Darurat, dukungan pembaca layar dasar |
-| **Platform** | Aplikasi mobile (Android lebih dulu, iOS menyusul); dasbor web pengelola masuk pengembangan lanjutan |
-| **Bahasa** | Bahasa Indonesia sebagai default |
+| **Kinerja** | 60 FPS (*16-Millisecond Mandate* ≤ 16,67 ms per frame JS); windowing `FlatList` terukur; *zero memory leak* pada watcher GPS, RxJS, dan animasi |
+| **Offline** | Draf laporan dan antrean foto tetap dapat disimpan dan dikelola di Scoped Storage tanpa sinyal |
+| **Keamanan** | Token sesi di `expo-secure-store`, RLS Supabase per peran, validasi poligon area kampus, foto hanya kamera langsung |
+| **Platform** | Mobile Android (utama, target Standalone APK via EAS Build) & iOS, serta dukungan pratinjau Web (Leaflet map) |
+| **Bahasa & Tema** | Bahasa Indonesia default; Clean Monochrome Editorial (`Manrope`) mendukung Light & Dark mode |
 
-## 11. Privasi, Keamanan, dan Etika
+## 11. Privasi, Keamanan, dan Etika (Catatan Amanah AIK)
 
-- **Kepatuhan UU PDP:** persetujuan lokasi eksplisit saat onboarding, tujuan pemakaian data jelas, hak hapus data.
-- **Data lokasi real-time dan status "aman"** adalah data pribadi: retensi singkat setelah kejadian selesai, akses terbatas pada tim berwenang.
-- **Perlindungan pihak ketiga:** blur otomatis wajah dan plat nomor; larangan memotret orang dan rumah pribadi.
-- **Anti-fraud:** deteksi mock-location, pemeriksaan metadata foto (EXIF), foto hanya dari kamera, kuota harian, reputasi.
-- **Hoaks dan SARA:** moderasi dua lapis (otomatis + manusia); laporan bencana berlabel *"Laporan komunitas, belum diverifikasi resmi"*.
-- **Keselamatan pengguna:** tidak ada insentif yang mendorong mendekati lokasi bencana atau area berbahaya; XP dimatikan pada Mode Darurat.
-- **Batas tanggung jawab:** disclaimer jelas bahwa MAMORI bukan peringatan dini resmi (hanya peringatan dini berbasis komunitas yang belum diverifikasi) dan tidak menjamin tindak lanjut; kontak darurat resmi selalu diutamakan.
-- **Data resmi** (BMKG, InaRISK/BNPB) selalu ditampilkan dengan label sumber.
+- **Izin Just-In-Time (JIT):** izin kamera dan lokasi diminta hanya saat fitur dibutuhkan dengan penjelasan transparan.
+- **Scoped Storage & Keamanan Kredensial:** foto dan draf disimpan privat di direktori sandbox aplikasi; token disimpan di hardware-backed `expo-secure-store`.
+- **Kejujuran Sumber & Batas:** laporan komunitas tidak diklaim sebagai peringatan resmi BMKG/BPBD; tidak ada insentif yang mendorong pengguna mendekati lokasi berbahaya.
+- **Refleksi AIK (*Ikhlas, Itqan, Amanah*):** menjaga kualitas kode melalui Architect's Audit Protocol, melindungi kredensial serta privasi data lokasi pengguna sebagai amanah, dan menyajikan informasi status secara jujur.
 
-**Catatan Amanah (AIK):** bagian ini menjadi contoh penerapan Amanah dalam laporan — data lokasi dan status "aman" diperlakukan sebagai amanah yang dijaga: retensi singkat, akses terbatas, persetujuan eksplisit, dan tidak ada insentif yang mendorong pengguna mendekati bahaya. Kejujuran label sumber dan batas tanggung jawab adalah bentuk amanah terhadap pengguna dan pihak resmi.
+## 12. Rencana Pengujian & Penutup Akademik (Milestone 6–7)
 
-## 12. Metrik Keberhasilan (Pilot 90 Hari)
-
-| Metrik | Target |
-| --- | --- |
-| Pengguna aktif | ≥200 |
-| Total laporan | ≥300 |
-| Laporan terverifikasi dalam 48 jam | ≥60% |
-| Masalah selesai dalam 30 hari | ≥25% |
-| Retensi minggu-4 | ≥20% |
-| Duplikasi setelah deteksi berjalan | <15% |
-| Check-in "Saya Aman" saat drill dalam 5 menit | ≥50% |
-| Mitra pengelola yang aktif menindaklanjuti | 1 unit (sarpras/K3) |
-| Waktu median pembuatan laporan | < 60 detik |
-
-**Aturan keputusan:** bila target inti tidak tercapai setelah 90 hari, hentikan atau lakukan pivot; jangan memperluas ke kampus lain.
-
-## 13. Rencana Pilot dan Peluncuran
-
-**Strategi mengatasi cold start:**
-
-1. Pilih **satu kampus** dan satu kawasan (radius 1-2 km).
-2. Rekrut **20-30 kontributor inti** secara manual (BEM, organisasi mahasiswa, tim siaga).
-3. **Seed 50-100 laporan awal** lewat survei sendiri sebelum peluncuran agar peta tidak kosong.
-4. Gandeng **mitra resmi** (sarpras/K3, BEM) sebelum rilis publik.
-5. Jangan luncurkan ke seluruh kampus sebelum kawasan awal mencapai kepadatan minimum.
-
-**Fase:**
-
-| Fase | Durasi | Isi |
-| --- | --- | --- |
-| Persiapan | Minggu 1-2 | Kesepakatan mitra, survei kampus, pemetaan ancaman utama (InaRISK/BPBD), data titik kumpul dan jalur evakuasi |
-| Pembangunan P0 | Minggu 3-9 (7 minggu) | Lapor + watermark, peta interaktif + filter RxJS, duplikat Haversine, konfirmasi, status, geofencing, data kesiapsiagaan |
-| Beta tertutup | Minggu 11-12 | 20-30 kontributor inti, perbaikan |
-| Pilot terbuka | Minggu 13-24 | Peluncuran satu kampus, ukur metrik, jalankan P1 bertahap |
-| Drill evakuasi | Minimal 2 kali selama pilot | Uji "Saya Aman", peta offline, jalur bantuan |
-| Evaluasi | Akhir pilot | Putuskan lanjut, pivot, atau berhenti |
-
-## 14. Risiko dan Mitigasi
-
-| Risiko | Dampak | Mitigasi |
-| --- | --- | --- |
-| Pengelola tidak menindaklanjuti | Loop utama putus, pengguna pergi | Kesepakatan tertulis dengan mitra; antrean prioritas di aplikasi; penghitung "hari tanpa respons"; dasbor menyusul |
-| Cold start (peta kosong) | Aplikasi terlihat mati | Seed laporan, kontributor inti, kawasan sempit |
-| Spam, hoaks, laporan iseng | Kepercayaan turun, beban moderasi | Reputasi, kuota, moderasi dua lapis, foto hanya kamera |
-| Spoofing GPS demi XP | Data rusak | Deteksi mock-location, EXIF, XP berbobot hasil |
-| Fitur darurat gagal saat kejadian nyata | Risiko reputasi dan hukum | Mitra resmi, uji lewat drill, disclaimer, jalur alternatif (SMS, broadcast kampus) |
-| Push notifikasi gagal saat jaringan padat | Pesan tidak sampai | Tidak jadi satu-satunya jalur; integrasi pengumuman kampus |
-| Pelanggaran privasi | Masalah hukum (UU PDP) | Persetujuan eksplisit, retensi singkat, akses terbatas, blur otomatis |
-| Retensi rendah karena bencana jarang | Aplikasi dihapus | Pelaporan harian dan kesiapsiagaan sebagai mesin penggunaan |
-| Biaya moderasi | Beban operasional | Moderator komunitas terpercaya, otomatisasi filter |
-
-## 15. Model Bisnis (Jalur yang Direncanakan)
-
-1. **B2B/B2G SaaS:** langganan dasbor untuk kampus, pengelola kawasan, dan kelurahan (jalur utama).
-2. **Data insight:** laporan agregat anonim untuk pengelola dan pihak terkait.
-3. **CSR/sponsor:** perusahaan yang mendukung SDG 11 (hadiah, kampanye).
-4. **Tidak ada iklan** pada tahap awal.
-
-Untuk tugas atau kompetisi akademik, bagian ini cukup dipresentasikan sebagai rencana keberlanjutan.
-
-## 16. Roadmap
-
-| Kuartal | Fokus |
-| --- | --- |
-| K1 | P0 (7 minggu) dan beta tertutup di satu kampus |
-| K2 | Pilot terbuka, P1 (check-in, peta offline, XP berbasis hasil), dua drill evakuasi |
-| K3 | Dasbor pengelola, laporan PDF/CSV, Mode Darurat penuh, integrasi BMKG/InaRISK, komentar dan feed |
-| K4 | Ekspansi ke kampus kedua bila target pilot tercapai |
-
-## 17. Pertanyaan Terbuka
-
-1. Kampus mana yang menjadi pilot, dan siapa penanggung jawab resmi di sarpras/K3?
-2. Apakah kampus bersedia memberikan data denah gedung, titik kumpul, dan jalur evakuasi?
-3. Ancaman utama kampus pilot (gempa, banjir, kebakaran, pohon tumbang, abu vulkanik)? Perlu dipetakan lewat InaRISK dan BPBD.
-4. Hadiah lokal apa yang bisa disepakati (SKPI, voucher kantin)?
-5. Apakah kampus punya sistem pengumuman darurat (sirene, WhatsApp broadcast) yang bisa diintegrasikan?
-6. Siapa yang menjadi moderator dan berapa kapasitasnya?
-7. Radius duplikat dan jumlah konfirmasi minimal untuk status *Terverifikasi* perlu diuji ulang selama beta.
-8. Apakah tujuan akhir proyek ini kompetisi/tugas akademik atau startup? Ini menentukan kedalaman bagian model bisnis.
+1. **Verifikasi Teknis Terautomasi:** mempertahankan `npm run lint` (`0` error/warning), `npx tsc --noEmit` (`0` error), `npm run typecheck:test`, dan memperluas unit test (`97` tes saat ini) dengan uji integrasi UI & E2E.
+2. **Build & Uji Perangkat Fisik (Milestone 6):** menyusun `eas.json`, menjalankan `npx expo-doctor`, membangun Standalone Android APK via `npx eas-cli@latest build`, dan memverifikasi di perangkat fisik.
+3. **Finalisasi (Milestone 7):** merge `refactor/milestone-5` ke `dev`/`main`, pembaruan `README.md`, penyusunan laporan akhir Bab I–V, dan live demo.

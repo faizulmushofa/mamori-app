@@ -1,0 +1,215 @@
+================================================================================
+LAPORAN PROGRES MINGGU KE-5 (PERTEMUAN 13 — MILESTONE 5)
+PROYEK TUGAS BESAR PEMROGRAMAN MOBILE: MAMORI
+================================================================================
+
+Tanggal Laporan : 8 Desember 2026
+Topik Proyek    : SDG 11 — Civic Infrastructure & Campus Disaster Mitigation
+Studi Kasus     : Universitas Muhammadiyah Malang (UMM) Kampus III, II, & I
+Branch Git      : refactor/milestone-5
+Target Silabus  : Sub-CPMK 11 — AI Vibe Coding Refactoring, 16ms Profiling,
+                  Architect's Audit Protocol, & Zero Memory Leak Audit
+
+--------------------------------------------------------------------------------
+1. RINGKASAN CAPAIAN MINGGU KE-5
+--------------------------------------------------------------------------------
+Pada minggu ke-5 pengerjaan proyek (Pertemuan 13 / Milestone 5), seluruh luaran
+wajib silabus untuk audit arsitektural, refaktorisasi kode berbasis Antigravity
+IDE, optimasi anggaran render 16 milidetik (60 FPS), pembersihan kebocoran
+memori (Zero Memory Leak), serta dokumentasi Architect's Audit & refleksi AIK
+telah diselesaikan dan diverifikasi, mencakup:
+- Refaktorisasi modular (Separation of Concerns) pada layar berkapasitas besar:
+  mengekstrak orkestrasi stream RxJS lini masa ke custom hook
+  `useIncidentFeedController`, memecah layar kamera & komposer `report.tsx`
+  (~1.100 -> 332 baris) ke custom hooks (`useCampusDetection`,
+  `useDuplicateDetection`, `useReportSubmission`) serta subkomponen
+  `components/report/*`, memisahkan modal `FeedFilterSheet` dan
+  `IncidentDetailSheet`, memecah kartu daftar `SubmittedReportCard` dan
+  `OfflineDraftCard`, serta mengekstrak pengelola sesi GPS murni ke
+  `createLocationTrackingSession`.
+- Penyelesaian tuntas seluruh temuan statis ESLint & React Compiler (`0 error,
+  0 warning` baik pada `npm run lint` maupun `npx eslint app components hooks
+  lib stores`), termasuk penghapusan pola `setState` sinkron di dalam
+  `useEffect` yang memicu cascading renders.
+- Pelaksanaan penuh 3 cek wajib Architect's Audit Protocol (Explicit Error
+  Handling & Permissions, Graceful Fallbacks & Skeleton UI, serta Unsubscribe &
+  Cleanup / Zero Memory Leak) yang didokumentasikan secara komprehensif di
+  `docs/ARCHITECTS_AUDIT.md`.
+- Penutupan celah race-condition memory leak pada watcher GPS asinkron saat
+  komponen unmount ketika `watchCoords` masih in-flight, pembatalan request
+  probe konektivitas via `AbortController`, pembatalan frame keyboard via
+  `cancelAnimationFrame`, pembersihan animasi UI-thread via `cancelAnimation`,
+  serta pelacakan ketat seluruh `setTimeout`.
+- Optimasi performa mematuhi 16-Millisecond Mandate (60 FPS) melalui komparator
+  O(1) `areIncidentFeedCardPropsEqual` pada `React.memo`, peredaman jitter
+  sub-meter GPS (`quantizeCampusDistanceMeters`), pembungkusan `React.memo`
+  pada `MapViewLBS` dan seluruh item daftar, serta konfigurasi windowing/
+  batching `FlatList` terukur.
+
+--------------------------------------------------------------------------------
+2. KESESUAIAN DENGAN DOKUMEN SPESIFIKASI & PRD
+--------------------------------------------------------------------------------
+1) Panduan §4 (Pertemuan 13 / Sub-CPMK 11):
+   - Refaktorisasi kode menggunakan Antigravity IDE                  : TERPENUHI
+   - Architect's Audit Check 1 (Explicit Error Handling & JIT Perm)  : TERPENUHI
+   - Architect's Audit Check 2 (Graceful Fallbacks & Skeleton UI)    : TERPENUHI
+   - Architect's Audit Check 3 (Unsubscribe & Zero Memory Leak)      : TERPENUHI
+   - Profiling & optimasi 16-Millisecond Mandate (60 FPS)            : TERPENUHI
+2) Kriteria Rubrik Evaluasi (§5):
+   - Separation of Concerns (Custom Hooks vs UI Screen) & UDF (20%)  : TERPENUHI
+   - 60 FPS / 16ms Mandate & Zero Memory Leak (20%)                  : TERPENUHI
+   - Vibe Coding Architect's Audit Checklist & Refleksi AIK (15%)    : TERPENUHI
+   - Linter & Typecheck bersih 100% tanpa error/warning              : TERPENUHI
+
+--------------------------------------------------------------------------------
+3. RINCIAN PEKERJAAN TEKNIS YANG TELAH DISELESAIKAN
+--------------------------------------------------------------------------------
+
+A. AI Vibe Coding Refactoring & Eliminasi Cascading Renders (Separation of Concerns)
+   File terkait:
+   - hooks/useIncidentFeedController.ts
+   - hooks/useCampusDetection.ts, useDuplicateDetection.ts, useReportSubmission.ts
+   - lib/constants/report.constants.ts
+   - components/report/CameraOverlay.tsx, CameraShutterDock.tsx,
+     ReportCameraView.tsx, ReportCaptionInputs.tsx, ReportComposerFooter.tsx,
+     ReportComposerHeader.tsx, ReportComposerLayout.tsx, ReportFieldSections.tsx
+   - components/feed/FeedFilterSheet.tsx & IncidentDetailSheet.tsx
+   - components/reports/SubmittedReportCard.tsx & OfflineDraftCard.tsx
+   - app/(tabs)/index.tsx, report.tsx, my-reports.tsx, map.tsx, profile.tsx
+
+   Hasil pekerjaan:
+   1) Mengekstrak seluruh state filter, pencarian, perhitungan indikator
+      darurat, dan langganan RxJS dari `app/(tabs)/index.tsx` ke dalam hook
+      khusus `useIncidentFeedController`, serta menurunkan `feedMode` langsung
+      dari `sortOption` tanpa state ganda.
+   2) Merefaktor `app/(tabs)/report.tsx` (~1.103 baris menjadi 332 baris) dengan
+      memisahkan deteksi poligon kampus (`useCampusDetection`), pipeline RxJS
+      deteksi duplikat (`useDuplicateDetection`), dan alur simpan draf/publikasi
+      (`useReportSubmission`), serta memecah UI kamera & komposer ke 8 komponen
+      modular di `components/report/*` dan `lib/constants/report.constants.ts`.
+   3) Memecah modal penyaringan/pengurutan dan modal rincian insiden menjadi
+      komponen terisolasi `FeedFilterSheet` dan `IncidentDetailSheet`, serta
+      memecah baris daftar aktivitas menjadi `SubmittedReportCard` dan
+      `OfflineDraftCard`.
+   4) Menghilangkan seluruh pemanggilan `setState` sinkron di dalam `useEffect`
+      pada `index.tsx`, `map.tsx`, `MapViewLBS.tsx`, dan `useLocationTracking.ts`
+      serta memutakhirkan mutasi Reanimated v4 ke `.set(...)` sehingga seluruh
+      aturan ESLint & React Compiler lulus dengan 0 error dan 0 warning.
+
+B. Architect's Audit Protocol: Explicit Error Handling & Zero Memory Leak
+   File terkait:
+   - lib/actions/locationSession.actions.ts
+   - hooks/useLocationTracking.ts
+   - hooks/useConnectivityAndSync.ts
+   - hooks/useAuth.ts
+   - hooks/useKeyboardAwareScroll.ts
+   - app/(tabs)/index.tsx, my-reports.tsx, profile.tsx, report.tsx
+   - components/feed/IncidentFeedCard.tsx
+
+   Hasil pekerjaan:
+   1) Membangun `createLocationTrackingSession` untuk menutup celah kebocoran
+      watcher GPS native apabila layar unmount atau memanggil `refresh()` saat
+      Promise `watchCoords` masih in-flight: subscription yang terlambat selesai
+      langsung dipanggil `.remove()` dan tidak pernah memicu `setState` pasca-
+      unmount.
+   2) Menambahkan manajemen `AbortController` dan pembersihan timer probe pada
+      `useConnectivityAndSync` agar pemeriksaan jaringan yang sedang berjalan
+      dibatalkan seketika saat unmount.
+   3) Menambahkan pelacakan `cancelAnimationFrame` pada `useKeyboardAwareScroll`,
+      `cancelAnimation` Reanimated saat unmount pada `IncidentFeedCard` dan
+      `report.tsx`, serta pembersihan ref `setTimeout` pada retry scroll
+      `index.tsx` dan verifikasi identitas `profile.tsx`.
+   4) Memperkuat penanganan error eksplisit dengan blok `try/catch/finally` pada
+      `useAuth.signOut()` (mencegah state `isLoading` menggantung saat keluar
+      dalam keadaan offline) serta dialog `Alert` informatif pada penghapusan
+      dan sinkronisasi manual draf di `my-reports.tsx`.
+
+C. Optimasi Performa 16-Millisecond Mandate (60 FPS)
+   File terkait:
+   - lib/actions/performance.actions.ts
+   - components/feed/IncidentFeedCard.tsx
+   - components/map/MapViewLBS.tsx
+   - app/(tabs)/index.tsx & app/(tabs)/my-reports.tsx
+
+   Hasil pekerjaan:
+   1) Mengimplementasikan `quantizeCampusDistanceMeters` untuk membulatkan
+      jarak GPS ke satuan meter terdekat dan menyaring radius > 2.000m sehingga
+      fluktuasi desimal sub-meter GPS tidak membatalkan memoization kartu feed.
+   2) Menerapkan komparator O(1) `areIncidentFeedCardPropsEqual` pada
+      `React.memo(IncidentFeedCard)` agar aksi konfirmasi "Masih ada" atau
+      sorotan pada satu kartu tidak memicu re-render pada kartu lainnya di
+      viewport.
+   3) Membungkus `MapViewLBS`, `FeedFilterSheet`, `IncidentDetailSheet`,
+      `SubmittedReportCard`, dan `OfflineDraftCard` dengan `React.memo` serta
+      menyelaraskan pembekuan `tracksViewChanges` berbasis signature data pin.
+   4) Menerapkan parameter windowing terukur (`FEED_FLATLIST_PERF_CONFIG` dan
+      `REPORTS_FLATLIST_PERF_CONFIG`: batch 4–6 item, `windowSize: 5`,
+      `removeClippedSubviews` pada Android) untuk menjaga waktu kerja JS per
+      frame tetap di bawah 16,67 ms.
+
+D. Penyederhanaan Basis Data 3NF (8 Tabel), Multi-Foto Publik, & Profil/Settings
+   File terkait:
+   - docs/ERD.md & docs/ARCHITECTS_AUDIT.md
+   - supabase/migrations/20261208143000_simplify_3nf_schema.sql
+   - supabase/seed.sql & scripts/cleanup-test-data.sql
+   - lib/actions/incident.actions.ts & lib/actions/profile.actions.ts
+   - app/(tabs)/profile.tsx, app/settings.tsx, app/profile/edit.tsx, app/user/[id].tsx
+   - components/profile/ProfileShowcaseView.tsx
+   - components/reports/SubmittedReportCard.tsx
+
+   Hasil pekerjaan:
+   1) Menyederhanakan skema Supabase dari 17 tabel menjadi 8 tabel ternormalisasi
+      3NF (`profiles`, `roles`, `user_roles`, `app_settings`, `incidents`,
+      `incident_photos`, `incident_confirmations`, `status_events`) beserta
+      backfill data aman dan penghapusan fitur/kolom `blocks_evacuation`.
+   2) Mengaktifkan unggah multi-foto (hingga 5 foto) dan penggabungan foto
+      bukti tambahan maupun foto bukti selesai (`photo_type = 'resolution'`)
+      oleh mahasiswa maupun staf/admin dengan perhitungan ambang suara
+      terpusat di `incidents_feed_view` + `app_settings`.
+   3) Memisahkan tampilan Profil gaya Instagram (bio + statistik + grid foto
+      kontribusi di `profile.tsx`, `profile/edit.tsx`, dan profil publik
+      `user/[id].tsx`) dari halaman Pengaturan (`app/settings.tsx`) yang
+      memuat Tema, Simulasi Offline, Izin Perangkat, dan Panel Admin.
+   4) Memperbarui kartu tab Aktivitas (`SubmittedReportCard`) dengan progress
+      bar langsung menuju Terverifikasi dan Selesai dari `incidents_feed_view`.
+   5) Menyusun dokumen matriks audit arsitektur lengkap di
+      `docs/ARCHITECTS_AUDIT.md` untuk referensi Bab III dan Bab IV laporan akhir.
+
+--------------------------------------------------------------------------------
+4. HASIL PENGUJIAN & VERIFIKASI KODE
+--------------------------------------------------------------------------------
+Seluruh pemeriksaan linter, tipe statis, dan unit testing telah dijalankan dan
+lulus tanpa error maupun warning pada branch `refactor/milestone-5`:
+
+- Pemeriksaan Expo Lint (npm run lint)                         : LULUS (0 error, 0 warning)
+- Pemeriksaan ESLint Penuh (npx eslint app components hooks
+  lib stores)                                                  : LULUS (0 error, 0 warning)
+- Pemeriksaan Tipe Aplikasi (npx tsc --noEmit)                 : LULUS (0 error)
+- Pemeriksaan Tipe Pengujian (npm run typecheck:test)          : LULUS (0 error)
+- Eksekusi Unit Testing (npm test)                             : LULUS (97/97 tes, 27 suite)
+  Tambahan cakupan pengujian baru pada Milestone 5:
+  - tests/performanceAndMemoryLeak.test.ts (8 skenario, 3 suite):
+    1) Zero Memory Leak GPS Session: memvalidasi pembersihan `.remove()` saat
+       `dispose()`, pencegahan kebocoran watcher saat unmount di tengah
+       `watchCoords` in-flight, pembatalan watcher usang saat refresh cepat
+       beruntun, serta penanganan penolakan izin JIT & error sensor GPS.
+    2) Zero Memory Leak RxJS Pipeline: memvalidasi penghentian emisi pada
+       `createIncidentSearchPipeline` dan `createDuplicateCandidatePipeline`
+       setelah `dispose()`.
+    3) 16-Millisecond Mandate: memvalidasi peredaman jitter sub-meter GPS pada
+       `quantizeCampusDistanceMeters`, komparator `React.memo`
+       `areIncidentFeedCardPropsEqual`, dan batas batching `FlatList`.
+
+--------------------------------------------------------------------------------
+5. RENCANA KERJA MINGGU KE-6 (PERTEMUAN 14 — MILESTONE 6)
+--------------------------------------------------------------------------------
+Mengacu pada Panduan Tugas Besar §4 (Pertemuan 14 / Sub-CPMK 12):
+1) Memperluas pengujian terautomasi mencakup pengujian integrasi komponen
+   antarmuka utama beserta skenario end-to-end alur pelaporan & sinkronisasi.
+2) Menyiapkan konfigurasi profil build produksi/preview pada Expo Application
+   Services (`eas.json` & `app.json`) serta menjalankan pemeriksaan kelayakan
+   dependensi (`npx expo-doctor`).
+3) Menghasilkan berkas instalasi aplikasi terkompilasi mandiri (Standalone
+   Android APK melalui Expo EAS Build) dan menguji instalasi langsung pada
+   perangkat smartphone fisik tanpa crash.
+================================================================================
